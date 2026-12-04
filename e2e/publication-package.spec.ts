@@ -165,3 +165,41 @@ test.describe('the coordinator downloads it', () => {
     await expect(page.getByTestId('publication-maps-warning')).toContainText(/sem mapas|no maps/);
   });
 });
+
+// territorios_SIG/ (Robson, 4 Dec 2026: shapefiles of the Rede's territories for
+// a BNDES call). Hand-written shapefile/GeoTIFF writers, so the bytes are checked.
+test.describe('the territories as GIS files', () => {
+  test('pins → points, 1 km circles, bairros; risk layers; KML; an org without a pin is named', async () => {
+    const { territoryGisFiles } = await import('../server/services/gisExport');
+    const files = territoryGisFiles([
+      { n: 1, org: 'Organização Ação', bairro: 'Centro Histórico', place: 'Mercado', lat: MERCADO.lat, lng: MERCADO.lng },
+      { n: 2, org: 'Sem Lugar', bairro: 'Bom Jesus', place: '', lat: null, lng: null },
+    ], '04/12/2026');
+    const shp = files['shapefile/1_locais_dos_projetos/locais_dos_projetos.shp'] as Buffer;
+    expect(shp.readInt32BE(0)).toBe(9994);
+    expect(shp.readInt32LE(32)).toBe(1);                       // point
+    expect(shp.readInt32BE(24) * 2).toBe(shp.length);           // length in 16-bit words
+    expect(shp.readDoubleLE(112)).toBeCloseTo(MERCADO.lng, 6);  // first record's x (after its 8-byte header and shape type)
+    const dbf = files['shapefile/1_locais_dos_projetos/locais_dos_projetos.dbf'] as Buffer;
+    expect(dbf.readUInt32LE(4)).toBe(1);                        // one record: the org without a pin is not drawn
+    expect(dbf.toString('utf8')).toContain('Organização Ação');  // UTF-8 accents
+    expect(files['shapefile/1_locais_dos_projetos/locais_dos_projetos.cpg']).toBe('UTF-8');
+    expect(String(files['shapefile/1_locais_dos_projetos/locais_dos_projetos.prj'])).toContain('SIRGAS 2000');
+
+    const circle = files['shapefile/2_territorios_1km/territorios_1km.shp'] as Buffer;
+    expect(circle.readInt32LE(32)).toBe(5);                     // polygon
+    expect(circle.readDoubleLE(36 + 16) - circle.readDoubleLE(36)).toBeCloseTo(2 / (111.32 * Math.cos(MERCADO.lat * Math.PI / 180)), 2); // 2 km wide
+    expect((files['shapefile/3_bairros/bairros_com_organizacoes.dbf'] as Buffer).readUInt32LE(4)).toBe(1);
+
+    for (const k of ['inundacao_SGB/suscetibilidade_inundacao_SGB.shp', 'deslizamento_SGB/suscetibilidade_deslizamento_SGB.shp',
+      'setores_de_risco_SGB/setores_de_risco_SGB.shp', 'cheia_maio_2024/area_abaixo_cota_5_35m.shp']) expect(files[`shapefile/4_riscos/${k}`], k).toBeTruthy();
+    expect((files['shapefile/4_riscos/setores_de_risco_SGB/setores_de_risco_SGB.dbf'] as Buffer).readUInt32LE(4)).toBe(145);
+    const tif = files['shapefile/4_riscos/ondas_de_calor_PLAC/ameaca_ondas_de_calor_2050_PLAC.tif'] as Buffer;
+    expect(tif.subarray(0, 4).toString('latin1')).toBe('II*\0');
+
+    expect(String(files['rede_scbn_territorios.kml'])).toContain('Organização Ação');
+    const readme = String(files['LEIA-ME_SIG.txt']);
+    expect(readme).toContain('nenhuma organização desenhou a área do projeto');
+    expect(readme).toContain('Sem local marcado (fora das camadas 1 a 3): Sem Lugar');
+  });
+});
