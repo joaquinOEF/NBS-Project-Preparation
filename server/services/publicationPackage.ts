@@ -12,6 +12,8 @@
 //     risk areas (exposure.json, scripts/city-exposure-stats.py);
 //   · solucoes_SbN/ — the 27 solutions (catalog + fichas), printable page,
 //     texts, photographs and before/after sketches;
+//   · territorios_SIG/ — the same pins as shapefile + KML, 1 km circles,
+//     bairros and the official risk layers (gisExport.ts, 4 Dec 2026);
 //   · mapas/ — the ONE part that cannot be drawn here (matplotlib, offline):
 //     the last upload (scripts/publication-maps.ts), with the pins it was drawn
 //     from, and a warning in the LEIA-ME when a pin moved since.
@@ -33,6 +35,7 @@ import { worryLabel } from '@shared/w3-dossier';
 import { NBS_FAMILIAS, NBS_SOLUTIONS, COMPLEXIDADE_LABEL, TIPO_LABEL } from '@shared/nbs-catalog';
 import { getSolutionFicha } from '@shared/nbs-solution-fichas';
 import { buildPublicationWorkbook } from './publicationXlsx';
+import { territoryGisFiles } from './gisExport';
 
 export interface PublicationOrg {
   memberId: string;
@@ -358,6 +361,9 @@ export async function buildPublicationZip(orgs: PublicationOrg[], opts: { cohort
   zip.file('dados_da_publicacao.xlsx', await buildPublicationWorkbook(tables, { cohortName: opts.cohortName, stamp }));
   for (const [name, body] of Object.entries(cityContextFiles(stamp))) zip.file(name, body);
   for (const [name, body] of Object.entries(solutionFiles())) zip.file(name, body);
+  const numberOf = new Map(tables.orgRows.map(r => [String(r.organizacao), r.numero_no_mapa as number]));
+  const placeOf = new Map(tables.orgRows.map(r => [String(r.organizacao), String(r.nome_do_lugar || r.endereco_do_projeto || '')]));
+  for (const [name, body] of Object.entries(territoryGisFiles(pins.map(p => ({ n: numberOf.get(p.org), org: p.org, bairro: p.bairro, place: placeOf.get(p.org) ?? '', lat: p.lat, lng: p.lng })), stamp))) zip.file(`territorios_SIG/${name}`, body);
   let mapsLine = 'mapas/ — ainda não há mapas enviados para esta rede.';
   if (opts.maps) {
     const inner = await JSZip.loadAsync(opts.maps.zip);
@@ -378,6 +384,7 @@ Gerado pela plataforma em ${stamp}, a partir dos pontos e respostas atuais de ca
 - contexto_porto_alegre/ — desastres já vividos (S2ID), onde a cheia de 2024 chegou, quem mora nas áreas de risco (injustiça climática), e a tabela por bairro.
 - solucoes_SbN/ — as ${NBS_SOLUTIONS.length} soluções: página para imprimir (abra o .html no navegador → Imprimir → Salvar como PDF), textos em CSV, fotos e croquis antes/depois.
 - ${mapsLine}
+- territorios_SIG/ — os territórios para SIG (shapefile, SIRGAS 2000, e um KML para o Google Earth): locais dos projetos, círculos de 1 km, bairros, limite municipal e as camadas oficiais de risco da cidade inteira (SGB, cheia de 2024, calor PLAC). Nenhuma organização desenhou a área do projeto: são pontos e o círculo de 1 km. Detalhes em territorios_SIG/LEIA-ME_SIG.txt.
 
 Os números de raça aparecem só por cidade e por bairro, nunca por organização.
 `);
