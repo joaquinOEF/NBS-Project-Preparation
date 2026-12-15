@@ -312,7 +312,9 @@ async function extractDocx(buf: Buffer): Promise<string> {
 }
 
 async function extractXlsx(buf: Buffer): Promise<string> {
-  const ExcelJS: any = await import("exceljs");
+  // The namespace under ESM, the module itself under CJS — both carry Workbook somewhere.
+  const mod: any = await import("exceljs");
+  const ExcelJS: any = mod.Workbook ? mod : mod.default;
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buf);
   const MAX_ROWS = 500, MAX_COLS = 30;

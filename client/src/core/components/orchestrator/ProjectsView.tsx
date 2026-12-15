@@ -15,6 +15,7 @@ import type { CohortMember, CohortProject } from '@shared/cohort-schema';
 import { Button } from '@/core/components/ui/button';
 import { Card, CardContent } from '@/core/components/ui/card';
 import { PreportfolioBoard } from './PreportfolioBoard';
+import { CallFiles } from './CallFiles';
 
 export function projectLinkUrl(p: { capabilityToken: string }): string {
   return `${window.location.origin}/cbo-profile?p=${p.capabilityToken}`;
@@ -48,6 +49,8 @@ export function ProjectsView({
   return (
     <div data-testid="projects-view">
       {cohortSlug && <PreportfolioBoard cohortSlug={cohortSlug} onConfirmed={onRefresh} />}
+      {/* The second input of the portfolio: projects read from a funding call's files (docs/call-files.md). */}
+      {cohortSlug && <CallFiles slug={cohortSlug} />}
       {/* Below the board: the projects it CREATED (and any made by hand). The
           board is where projects are formed — the suggestion, the synergy
           report's lines and the hand moves all live there now. */}
