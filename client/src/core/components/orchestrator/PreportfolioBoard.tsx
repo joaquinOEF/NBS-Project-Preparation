@@ -14,8 +14,9 @@ import { useTranslation } from 'react-i18next';
 import { Loader2, Plus, Sparkles } from 'lucide-react';
 import { projectCard, HORIZON_LABEL, type PortfolioOrg, type PortfolioPrefs } from '@shared/preportfolio';
 import { PreportfolioMap, PROJECT_COLORS } from './PreportfolioMap';
+import { GroupAssessment } from './GroupAssessment';
 
-type Group = { id: string; title: string; memberIds: string[]; story?: string; learnings?: string; quote?: string; projectId?: string };
+type Group = { id: string; title: string; memberIds: string[]; story?: string; learnings?: string; quote?: string; projectId?: string; destination?: string | null };
 
 /** Names, stories and project links follow the members to the most similar new group. */
 export function carryOver(prev: Group[], fresh: Group[]): Group[] {
@@ -487,6 +488,11 @@ export function PreportfolioBoard({ cohortSlug, onConfirmed }: { cohortSlug: str
                   );
                 })}
               </ul>
+              {/* Sent only to an account that may see it (docs/portfolio-assessment.md). */}
+              {g.memberIds.some(id => byId.get(id)?.evidence) && (
+                <GroupAssessment index={gi} memberIds={g.memberIds} orgs={orgs} destination={g.destination ?? null}
+                  onDestination={d => setGroups(prev => prev.map(x => (x.id === g.id ? { ...x, destination: d } : x)))} />
+              )}
               {/* Vila Flores's part of the page: the story the numbers cannot tell. */}
               <details className="rounded-lg border border-dashed border-border/70 px-2 py-1" data-testid={`preportfolio-story-${gi}`}>
                 <summary className="cursor-pointer text-[11.5px] font-medium text-muted-foreground">

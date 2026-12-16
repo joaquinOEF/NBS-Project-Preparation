@@ -61,6 +61,8 @@ export type CohortSettings = {
       id: string; title: string; memberIds: string[];
       /** Vila Flores's part of the project page. */
       story?: string; learnings?: string; quote?: string;
+      /** What the group is being prepared for (shared/portfolio-assessment.ts → DESTINATIONS). Absent = the general list. */
+      destination?: string;
       /** The project this group became on "confirmar". */
       projectId?: string;
     }>;

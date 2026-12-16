@@ -292,6 +292,15 @@ every drop (pure arithmetic) · per project when the board settles (Opus
 narrative, cached by member set + facts). A drag never waits on a model. The
 board's draft lives in `cohort.settings.preportfolio`.
 
+### What a group has and what it still needs — `docs/portfolio-assessment.md`
+Six criteria and an ordered list of next steps, for the pre-portfolio's groups
+and the synergy report's programme lines. One pure function
+(`shared/portfolio-assessment.ts`), no model, no score. "Missing" and "not
+recorded" are different answers. ⚠️ Only admin accounts receive the evidence
+until the rules are reviewed (`ASSESSMENT_AUDIENCE`), and the report's section
+never prints. ⚠️ Profile answers are stored as labels: read them with
+`resolveOrgProfileOptionId`, never `=== 'yes'`.
+
 ### The synergy report has two inputs — `docs/synergy-outside-documents.md`
 What the platform knows, plus files the coordination adds about the network
 (under "Mapear sinergias"). Any file is context for the narrative; a

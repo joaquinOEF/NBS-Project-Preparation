@@ -444,6 +444,23 @@
       "title": "Mapear sinergias",
       "lede": "Cruza territórios, riscos, soluções e capacidades de todas as organizações — e mostra onde uma contratação conjunta economiza de verdade. São hipóteses para validar no encontro, não decisões."
     },
+    "assessment": {
+      "title": "O que tem e o que falta",
+      "steps": "{{n}} próximos passos",
+      "internal": "Só a equipe OEF vê esta parte, por enquanto. As regras estão em revisão.",
+      "prepareFor": "Preparar para",
+      "general": "Lista geral, sem destino",
+      "draftRules": "O que este destino pede ainda é um rascunho.",
+      "of": "{{have}} de {{of}}",
+      "missing": "Falta: {{names}}",
+      "unknown": "Sem registro: {{names}}",
+      "next": "Próximos passos",
+      "nothing": "Nada pendente nos registros.",
+      "who": "Quem: {{who}}.",
+      "notAsked": "Este destino não pede.",
+      "more": "Ver todos ({{n}})",
+      "less": "Ver menos"
+    },
     "preportfolio": {
       "confirmResuggest": "Isso refaz a sugestão e desfaz o que foi movido à mão. Nomes e histórias passam para o grupo mais parecido. Continuar?",
       "confirmFailed": "Não confirmou — tenta de novo.",

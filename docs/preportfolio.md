@@ -53,3 +53,8 @@ reach the model). Re-measure `planLinks` when it grows:
 page per project: reason, why together, synergies, the story, what each
 organisation brings, plan connections with their passages, cautions, what
 the Rede learned.
+
+## What each group still needs
+
+Each column also has "O que tem e o que falta": six criteria and the next steps,
+for admin accounts until the rules are reviewed. See `docs/portfolio-assessment.md`.

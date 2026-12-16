@@ -47,7 +47,9 @@ export function ProjectsView({
 
   return (
     <div data-testid="projects-view">
-      {cohortSlug && <PreportfolioBoard cohortSlug={cohortSlug} onConfirmed={onRefresh} />}
+      {/* One board per network: an admin's page starts on the default one, and its
+          late reply must never land on the board of the network they opened. */}
+      {cohortSlug && <PreportfolioBoard key={cohortSlug} cohortSlug={cohortSlug} onConfirmed={onRefresh} />}
       {/* Below the board: the projects it CREATED (and any made by hand). The
           board is where projects are formed — the suggestion, the synergy
           report's lines and the hand moves all live there now. */}
