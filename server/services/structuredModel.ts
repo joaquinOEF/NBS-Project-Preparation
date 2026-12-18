@@ -40,6 +40,8 @@ export type { ContentPart, Message };
 export interface StructuredParams {
   input: Message[];
   config?: { model?: string; maxCompletionTokens?: number; reasoningEffort?: string };
+  /** Told what the provider counted, when it says (Anthropic): for measuring a pass, never for deciding. */
+  onUsage?: (u: { input: number; cacheWrite: number; cacheRead: number; output: number; truncated: boolean }) => void;
 }
 
 /** Which provider a structured call will actually use, for logging and skips. */
@@ -63,7 +65,7 @@ const UNFORCEABLE = new Set<string>();
 function toAnthropicContent(content: string | ContentPart[]): unknown {
   if (typeof content === 'string') return content;
   return content.map(part => {
-    if (part.type === 'input_text') return { type: 'text', text: part.text };
+    if (part.type === 'input_text') return { type: 'text', text: part.text, ...(part.cache ? { cache_control: { type: 'ephemeral' } } : {}) };
     // data:image/jpeg;base64,XXXX — Anthropic wants the media type and the
     // payload separately rather than as one URL.
     const m = /^data:([^;]+);base64,(.*)$/.exec(part.image_url);
@@ -156,6 +158,7 @@ export async function createStructured<T>(
     throw new Error(`anthropic ${res.status}${body ? `: ${body.slice(0, 200)}` : ''}`);
   }
   const json: any = await res.json();
+  if (params.onUsage && json.usage) params.onUsage({ input: json.usage.input_tokens ?? 0, cacheWrite: json.usage.cache_creation_input_tokens ?? 0, cacheRead: json.usage.cache_read_input_tokens ?? 0, output: json.usage.output_tokens ?? 0, truncated: json.stop_reason === 'max_tokens' });
   // ⚠️ Cut off at the cap: the tool call is incomplete and whatever parses is a
   // fragment. Said out loud — it read as "nothing survived the guards".
   if (json.stop_reason === 'max_tokens') {

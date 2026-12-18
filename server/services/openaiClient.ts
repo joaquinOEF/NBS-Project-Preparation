@@ -49,7 +49,8 @@ const DEFAULT_CONFIG: ResponsesConfig = {
  * and the call sites below normalize it.
  */
 export type ContentPart =
-  | { type: "input_text"; text: string }
+  /** `cache`: Anthropic only — this block and everything before it is reused by the next call that starts the same way. */
+  | { type: "input_text"; text: string; cache?: boolean }
   | { type: "input_image"; image_url: string; detail?: "low" | "high" | "auto" };
 
 export interface Message {

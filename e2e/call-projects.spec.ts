@@ -1,0 +1,287 @@
+import { test, expect } from '@playwright/test';
+import {
+  amountsIn, amountInQuote, quoteIn, verifyReading, lineUp, contradictionsOf, reviewScreen, inventsNumber, plainSummary,
+  outcomeOf, aliasesFrom, lineUpKnown, askedOf,
+  type CallFileText, type RawReading, type PlatformProposal,
+} from '../shared/call-projects';
+
+// PROJECTS FROM A CALL'S FILES — read by a model, checked and lined up here
+// (shared/call-projects.ts, docs/call-files.md).
+//
+// The call, the organisations and every figure are invented. This repository
+// is public and a network's real application is not ours to publish.
+
+const SHEET = `## Ficha 1 — Associação Aurora
+Subprojeto: Quintal que Bebe a Chuva
+Local: Rua das Acácias, 120, bairro Morro Alto. O terreno é da associação de moradores vizinha e ainda não há termo de uso.
+Valor total do subprojeto: R$ 800\\.000,00
+- Jardim de chuva no pátio \\(180 m²\\): R$ 95\\.000,00
+- Horta comunitária: R$ 40\\.000,00
+- Caminhão para coleta: R$ 250\\.000,00
+- Equipe e formação: R$ 300\\.000,00
+As oficinas formam jovens para empregos verdes.
+
+## Ficha 2 — Coletivo Beira-Rio
+Subprojeto: Escola de Mídia do Bairro
+Oficinas de vídeo e redes sociais para jovens. Valor total: R$ 300\\.000,00
+- Equipamentos de gravação: R$ 60\\.000,00
+
+## Ficha 3 — Grupo Sementeira do Vale
+Subprojeto: Telhado vivo
+Valor total: R$ 500\\.000,00`;
+
+const BUDGET = `## Sheet: Orçamento
+Organização | Total
+Associação Aurora | 900000
+Coletivo Beira-Rio | 300000`;
+
+// As the reader hands files over: markdown's escapes removed once, at load.
+const FILES: CallFileText[] = [
+  { id: 'doc', filename: 'candidatura.docx', text: SHEET.replace(/\\([^\w\s])/g, '$1') },
+  { id: 'xls', filename: 'orcamento.xlsx', text: BUDGET },
+];
+
+const PLATFORM: PlatformProposal[] = [
+  { memberId: 'a', orgName: 'Associação Aurora', solutionId: 'jardins-de-chuva', solutionLabel: 'Jardins de chuva', budget: { low: 40000, high: 110000 } },
+  { memberId: 'b', orgName: 'Coletivo Beira-Rio', solutionId: 'hortas-urbanas', solutionLabel: 'Hortas urbanas', budget: null },
+  { memberId: 'c', orgName: 'Instituto Quatro Ventos', solutionId: 'biovaletas', solutionLabel: 'Biovaletas', budget: null },
+];
+
+const aurora = (over: Partial<RawReading> = {}): RawReading => ({
+  organisation: { name: 'Associação Aurora', file: 0, quote: 'Ficha 1 — Associação Aurora' },
+  title: 'Quintal que Bebe a Chuva',
+  summary: 'Um jardim de chuva e uma horta no pátio da associação.',
+  place: { value: 'Rua das Acácias, 120, Morro Alto', file: 0, quote: 'Local: Rua das Acácias, 120, bairro Morro Alto' },
+  totals: [
+    { amount: 800000, file: 0, quote: 'Valor total do subprojeto: R$ 800.000,00' },
+    { amount: 900000, file: 1, quote: 'Associação Aurora | 900000' },
+  ],
+  items: [
+    { name: 'Jardim de chuva no pátio', technique: 'jardim de chuva', kind: 'sbn', level: 'linha', amount: 95000, size: '180 m²', file: 0, quote: 'Jardim de chuva no pátio (180 m²): R$ 95.000,00' },
+    { name: 'Horta comunitária', technique: 'horta comunitária', kind: 'sbn-comunitaria', level: 'linha', amount: 40000, file: 0, quote: 'Horta comunitária: R$ 40.000,00' },
+    { name: 'Caminhão para coleta', technique: 'caminhão', kind: 'outro', level: 'linha', amount: 250000, file: 0, quote: 'Caminhão para coleta: R$ 250.000,00' },
+  ],
+  land: { value: 'Terreno da associação vizinha, sem termo de uso', file: 0, quote: 'ainda não há termo de uso' },
+  cobenefits: [{ tag: 'empregos-verdes', file: 0, quote: 'formam jovens para empregos verdes' }],
+  ...over,
+});
+
+test.describe('call projects — what a passage has to prove', () => {
+  test('amounts are read in the forms an application and a spreadsheet use', () => {
+    expect(amountsIn('R$ 1.200.000,00')).toEqual([1200000]);
+    expect(amountsIn('R$ 1\\.200\\.000,00 (um milhão)')).toContain(1200000);
+    expect(amountsIn('Associação Aurora | 900000')).toEqual([900000]);
+    expect(amountsIn('179776.5')).toEqual([179776.5]);
+    expect(amountsIn('cerca de 1,2 milhão')).toEqual([1200000]);
+    expect(amountsIn('R$ 20 mil')).toEqual([20000]);
+    expect(amountInQuote(95000, 'Jardim de chuva (180 m²): R$ 95.000,00')).toBe(true);
+    expect(amountInQuote(95000, 'Jardim de chuva (180 m²)')).toBe(false);
+  });
+
+  test('a passage counts whatever its case, quoting and markdown escapes — and only if it is there', () => {
+    expect(quoteIn('valor total do subprojeto: R$ 800.000,00', FILES[0].text)).toBe(true);
+    expect(quoteIn('Valor total do subprojeto: R$ 800\\.000,00', FILES[0].text)).toBe(true);
+    expect(quoteIn('“Local: Rua das Acácias, 120”', FILES[0].text)).toBe(true);
+    expect(quoteIn('Valor total do subprojeto: R$ 850.000,00', FILES[0].text)).toBe(false);
+    expect(quoteIn('R$', FILES[0].text)).toBe(false); // too short to prove anything
+  });
+
+  test('a reading keeps what its passages prove and names what it drops', () => {
+    const p = verifyReading(aurora({
+      totals: [
+        { amount: 800000, file: 0, quote: 'Valor total do subprojeto: R$ 800.000,00' },
+        { amount: 750000, file: 0, quote: 'Valor total do subprojeto: R$ 800.000,00' },   // the amount is not in its passage
+        { amount: 990000, file: 0, quote: 'Total aprovado: R$ 990.000,00' },              // the passage is in no file
+      ],
+    }), FILES)!;
+    expect(p.totals.map(t => t.amount)).toEqual([800000]);
+    expect(p.dropped).toHaveLength(2);
+    expect(p.items).toHaveLength(3);
+    expect(p.items[0].solutionId).toBe('jardins-de-chuva');
+    expect(p.land?.value).toContain('sem termo de uso');
+    expect(p.cobenefits.map(c => c.tag)).toEqual(['empregos-verdes']);
+  });
+
+  test('which file a passage is in is found, not believed', () => {
+    const p = verifyReading(aurora({ totals: [{ amount: 900000, file: 0, quote: 'Associação Aurora | 900000' }] }), FILES)!;
+    expect(p.totals).toHaveLength(1);
+    expect(p.totals[0].source.filename).toBe('orcamento.xlsx');
+  });
+
+  test('an item whose price is not in its passage is kept without the price', () => {
+    const p = verifyReading(aurora({ items: [{ name: 'Horta comunitária', technique: 'horta', kind: 'sbn-comunitaria', level: 'linha', amount: 70000, file: 0, quote: 'Horta comunitária: R$ 40.000,00' }] }), FILES)!;
+    expect(p.items[0].amount).toBeNull();
+    expect(p.dropped.join(' ')).toContain('70000');
+  });
+
+  test('a project whose organisation is not in the files is not a project', () => {
+    expect(verifyReading(aurora({ organisation: { name: 'Associação Fantasma', file: 0, quote: 'Ficha 9 — Associação Fantasma' } }), FILES)).toBeNull();
+  });
+});
+
+test.describe('call projects — lined up with the platform', () => {
+  test('the same solution on both sides is an overlap, priced against the platform range', () => {
+    const l = lineUp(verifyReading(aurora(), FILES)!, PLATFORM);
+    expect(l.memberId).toBe('a');
+    expect(l.relation).toBe('overlap');
+    expect(l.overlap?.name).toBe('Jardim de chuva no pátio');
+    expect(l.price).toBe('inside');
+    expect(l.natureBased).toBe(135000);
+    expect(l.priced).toBe(385000);
+  });
+
+  test('a price outside the published range is marked', () => {
+    const raw = aurora(); raw.items[0] = { ...raw.items[0], amount: 250000, quote: 'Caminhão para coleta: R$ 250.000,00' };
+    expect(lineUp(verifyReading(raw, FILES)!, PLATFORM).price).toBe('outside');
+  });
+
+  test('two totals for one project are a contradiction, shown with both sources', () => {
+    const c = contradictionsOf(verifyReading(aurora(), FILES)!);
+    expect(c).toHaveLength(1);
+    expect(c[0].values.map(v => v.amount).sort()).toEqual([800000, 900000]);
+    expect(new Set(c[0].values.map(v => v.source.filename)).size).toBe(2);
+  });
+
+  test('a subtotal is shown and never summed', () => {
+    const raw = aurora();
+    raw.items.push({ name: 'Infraestrutura verde', technique: 'infraestrutura', kind: 'sbn', level: 'grupo', amount: 95000, file: 0, quote: 'Jardim de chuva no pátio (180 m²): R$ 95.000,00' });
+    const l = lineUp(verifyReading(raw, FILES)!, PLATFORM);
+    expect(l.natureBased).toBe(135000);
+  });
+
+  test('a known organisation with a different project is "different"; an unknown one is never guessed', () => {
+    const beira = verifyReading({
+      organisation: { name: 'Coletivo Beira-Rio', file: 0, quote: 'Ficha 2 — Coletivo Beira-Rio' }, title: 'Escola de Mídia do Bairro', summary: 'Oficinas de vídeo.',
+      totals: [{ amount: 300000, file: 0, quote: 'Valor total: R$ 300.000,00' }],
+      items: [{ name: 'Equipamentos de gravação', technique: 'equipamentos', kind: 'outro', level: 'linha', amount: 60000, file: 0, quote: 'Equipamentos de gravação: R$ 60.000,00' }], cobenefits: [],
+    }, FILES)!;
+    expect(lineUp(beira, PLATFORM).relation).toBe('different');
+    const vale = verifyReading({
+      organisation: { name: 'Grupo Sementeira do Vale', file: 0, quote: 'Ficha 3 — Grupo Sementeira do Vale' }, title: 'Telhado vivo', summary: 'Um telhado verde.',
+      totals: [{ amount: 500000, file: 0, quote: 'Valor total: R$ 500.000,00' }], items: [], cobenefits: [],
+    }, FILES)!;
+    const l = lineUp(vale, PLATFORM);
+    expect(l.memberId).toBeNull();
+    expect(l.relation).toBe('unknown-org');
+    expect(reviewScreen(l, FILES).options.some(o => o.suggested)).toBe(false);
+  });
+});
+
+test.describe('call projects — the screen a coordinator answers', () => {
+  const lined = () => lineUp(verifyReading(aurora(), FILES)!, PLATFORM);
+
+  test('an overlap asks one thing and names what is being confirmed', () => {
+    const s = reviewScreen(lined(), FILES, null, 'Edital Verde');
+    expect(s.kind).toBe('same');
+    expect(s.question).toContain('Jardim de chuva no pátio');
+    expect(s.question).toContain('Associação Aurora');
+    expect(s.options.map(o => o.id)).toEqual(['same', 'off']);
+    expect(s.options[0].then).toContain('contado uma vez');
+    expect(s.summary).toBe(plainSummary(lined()));
+  });
+
+  test("the model's words are used only when every amount in them was read", () => {
+    const good = reviewScreen(lined(), FILES, { summary: 'A Aurora planejou um jardim de chuva. O edital inclui esse jardim (R$ 95.000) num projeto de R$ 800.000.', ask: [] });
+    expect(good.summary).toContain('R$ 95.000');
+    const bad = reviewScreen(lined(), FILES, { summary: 'A Aurora planejou um jardim de chuva. O edital pede R$ 2.500.000 para ele.', ask: [] });
+    expect(bad.summary).toBe(plainSummary(lined()));
+    expect(inventsNumber('são 5 escolas e 180 m²', lined())).toBe(false);
+  });
+
+  test('a point to ask the organisation must rest on a passage that exists', () => {
+    const s = reviewScreen(lined(), FILES, { summary: 'x', ask: [
+      { point: 'O terreno é de outra associação e não há termo de uso.', file: 0, quote: 'ainda não há termo de uso' },
+      { point: 'A prefeitura já negou a obra.', file: 0, quote: 'a prefeitura negou a obra' },
+      { point: 'Na plataforma a organização disse que não quer horta.', file: -1, quote: '' },
+    ] });
+    expect(s.ask.map(a => a.point)).toEqual(['O terreno é de outra associação e não há termo de uso.', 'Na plataforma a organização disse que não quer horta.']);
+    expect(s.ask[0].source?.filename).toBe('candidatura.docx');
+    expect(s.ask[1].source).toBeNull();
+  });
+});
+
+test.describe('call projects — what the answers add up to', () => {
+  const beira = (): RawReading => ({
+    organisation: { name: 'Coletivo Beira-Rio', file: 0, quote: 'Ficha 2 — Coletivo Beira-Rio' },
+    title: 'Escola de Mídia do Bairro', summary: 'Oficinas de vídeo.',
+    totals: [{ amount: 300000, file: 0, quote: 'Valor total: R$ 300.000,00' }],
+    items: [{ name: 'Equipamentos de gravação', technique: 'equipamento', kind: 'outro', level: 'linha', amount: 60000, file: 0, quote: 'Equipamentos de gravação: R$ 60.000,00' }],
+    cobenefits: [],
+  });
+  const sementeira = (): RawReading => ({
+    organisation: { name: 'Grupo Sementeira do Vale', file: 0, quote: 'Ficha 3 — Grupo Sementeira do Vale' },
+    title: 'Telhado vivo', summary: 'Um telhado verde.',
+    totals: [{ amount: 500000, file: 0, quote: 'Valor total: R$ 500.000,00' }],
+    items: [{ name: 'Telhado vivo', technique: 'telhado verde', kind: 'sbn', level: 'linha', file: 0, quote: 'Subprojeto: Telhado vivo' }],
+    cobenefits: [],
+  });
+  const projects = () => [aurora(), beira(), sementeira()].map(r => verifyReading(r, FILES)!);
+  const [A, B, S] = projects().map(p => p.key);
+
+  test('nothing is counted until somebody answers', () => {
+    const o = outcomeOf(projects(), PLATFORM, {});
+    expect(o.totals.asked.n).toBe(0);
+    expect(o.open).toBe(4); // Aurora's one project, Beira-Rio's two, the unknown organisation's one
+    // The organisation the call does not mention keeps what it has, counted.
+    expect(o.orgs.find(g => g.memberId === 'c')!.rows.map(r => [r.origin, r.state])).toEqual([['platform', 'in']]);
+  });
+
+  test('"the same" is one row with both origins; the two amounts are never added to each other', () => {
+    const o = outcomeOf(projects(), PLATFORM, { [A]: { choice: 'same' } });
+    const rows = o.orgs.find(g => g.memberId === 'a')!.rows;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ origin: 'both', state: 'in', platform: { low: 40000, high: 110000 }, asked: { low: 800000, high: 900000 }, natureBased: 135000 });
+    expect(rows[0].shared).toMatchObject({ name: 'Jardim de chuva no pátio', amount: 95000, price: 'inside' });
+    expect(o.totals.platform).toMatchObject({ low: 40000, high: 110000, n: 1 });
+    expect(o.totals.asked).toMatchObject({ low: 800000, high: 900000, n: 1 });
+  });
+
+  test("the answer about the application's own contradictions decides which total is shown", () => {
+    const l = lineUp(projects()[0], PLATFORM);
+    expect(askedOf(l, 'range')).toEqual({ low: 800000, high: 900000 });
+    expect(askedOf(l, 'high')).toEqual({ low: 900000, high: 900000 });
+    expect(askedOf(l, 'low')).toEqual({ low: 800000, high: 800000 });
+  });
+
+  test('"something is off" is shown with its note and not counted', () => {
+    const o = outcomeOf(projects(), PLATFORM, { [A]: { choice: 'off', note: 'O jardim fica em outro endereço.' } });
+    expect(o.off).toBe(1);
+    expect(o.orgs.find(g => g.memberId === 'a')!.rows[0]).toMatchObject({ state: 'off', note: 'O jardim fica em outro endereço.' });
+    expect(o.totals.asked.n).toBe(0);
+  });
+
+  test('two different projects: each choice keeps one, both, or neither yet', () => {
+    const states = (choice: string) => outcomeOf(projects(), PLATFORM, { [B]: { choice } }).orgs.find(g => g.memberId === 'b')!.rows.map(r => `${r.origin}:${r.state}`);
+    expect(states('both')).toEqual(['platform:in', 'call:in']);
+    expect(states('platform')).toEqual(['platform:in', 'call:out']);
+    expect(states('file')).toEqual(['platform:out', 'call:in']);
+    expect(states('ask')).toEqual(['platform:open', 'call:open']);
+  });
+
+  test('a name somebody matched moves the project, and is remembered for the next call', () => {
+    const answers = { [`who:${S}`]: { choice: 'member', memberId: 'c' } };
+    expect(lineUp(projects()[2], PLATFORM).relation).toBe('unknown-org');
+    expect(lineUpKnown(projects()[2], PLATFORM, answers).memberId).toBe('c');
+    // A later call that writes the same name: no answer of its own, the earlier one applies.
+    const aliases = aliasesFrom([{ projects: projects(), answers }]);
+    expect(lineUpKnown(projects()[2], PLATFORM, {}, aliases).memberId).toBe('c');
+    // "Not of the network" in this call is not overridden by an older answer.
+    expect(lineUpKnown(projects()[2], PLATFORM, { [`who:${S}`]: { choice: 'outside' } }, aliases).memberId).toBeNull();
+  });
+
+  test('an organisation outside the network is on record once somebody says so; unsure stays open', () => {
+    const row = (choice: string) => outcomeOf(projects(), PLATFORM, { [`who:${S}`]: { choice } }).orgs.find(g => !g.inNetwork)!.rows[0];
+    expect(row('outside')).toMatchObject({ origin: 'call', state: 'in', natureBased: null, natureBasedUnpriced: ['Telhado vivo'] });
+    expect(row('unsure').state).toBe('open');
+  });
+
+  test('only the points a coordinator kept are listed to ask, with their passage', () => {
+    const words = { [A]: { summary: 'Um jardim de chuva.', ask: [
+      { point: 'O terreno tem termo de uso?', file: 0, quote: 'ainda não há termo de uso' },
+      { point: 'Quem cuida da horta?', file: 0, quote: 'Horta comunitária: R$ 40.000,00' },
+    ] } };
+    const o = outcomeOf(projects(), PLATFORM, { [A]: { choice: 'same', ask: [0] } }, { files: FILES, words });
+    expect(o.asks).toBe(1);
+    expect(o.orgs.find(g => g.memberId === 'a')!.ask[0]).toMatchObject({ point: 'O terreno tem termo de uso?', source: { filename: 'candidatura.docx' } });
+  });
+});

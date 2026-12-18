@@ -12,6 +12,7 @@ export function documentPurposeLabel(purpose: string | null | undefined, lang: '
   if (purpose === 'teia_sprint') return lang === 'pt' ? 'candidatura ao Teia Sprint' : 'Teia Sprint application';
   if (purpose === 'visita_tecnica') return lang === 'pt' ? 'anexo da visita técnica da coordenação' : "attached to the coordination's technical visit";
   if (purpose === 'rede') return lang === 'pt' ? 'arquivo da coordenação sobre a rede' : "the coordination's file about the network";
+  if (purpose === 'edital') return lang === 'pt' ? 'arquivo de um edital, adicionado pela coordenação' : "a funding call's file, added by the coordination";
   return null;
 }
 
@@ -20,5 +21,6 @@ export function documentPurposeTag(purpose: string | null | undefined, lang: 'pt
   if (purpose === 'teia_sprint') return 'Teia Sprint';
   if (purpose === 'visita_tecnica') return lang === 'pt' ? 'Visita técnica' : 'Technical visit';
   if (purpose === 'rede') return lang === 'pt' ? 'Rede' : 'Network';
+  if (purpose === 'edital') return lang === 'pt' ? 'Edital' : 'Call';
   return null;
 }

@@ -305,6 +305,19 @@ spreadsheet or organisation data in it. No `db:push` (documents rows under
 `rede:<cohortId>` + `cohort.settings.networkFiles`). Read that doc before
 touching it: it lists what was decided and what is not built yet.
 
+### Projects from a call's files — `docs/call-files.md`
+The coordination uploads a funding application (Projetos → "Projetos de
+editais"); a model reads the projects it describes, every value with its
+literal passage, and `shared/call-projects.ts` (pure) drops what its passage
+does not prove, lines each project up with the organisation's proposal by
+string rules, and builds one review screen per project. A coordinator answers;
+`outcomeOf` rebuilds what the answers add up to on every read — nothing is
+written to an organisation's record, and removing the call removes all of it.
+An unmatched name is asked, never guessed, and remembered for the next call.
+⚠️ New table `cohort_call_files` — `db:push` before deploy. ⚠️ Public repo:
+tests use an invented call; `CBO_FAKE_MODEL=1` reads one plain layout by
+string rules. Not on the pre-portfolio board yet.
+
 ### The organisation's profile — `docs/org-profile.md`
 "Perfil (PDF)" in the org drawer and "Todos os perfis (PDF)" above the roster:
 everything an organisation has shared, stage-aware, print-first, pt/en from the
