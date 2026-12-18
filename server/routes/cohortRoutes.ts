@@ -90,6 +90,7 @@ import { portfolioOrg, suggestGroups, projectCard, jointPortfolioUnit, DEFAULT_P
 import { prenoteInputFor } from '../services/prenoteContext';
 import { renderPrenoteHtml } from '../services/prenotePrint';
 import { renderPreportfolioHtml } from '../services/preportfolioPrint';
+import { evidenceFrom, jointEvidence, withConsent, maySeeAssessment, destinationOf } from '@shared/portfolio-assessment';
 import { buildProjectNarrative, narrativeFacts, narrativeKey } from '../services/projectNarrative';
 import { readPlanLinks, prenoteFacts, planLinksKey } from '../services/planLinks';
 import { loadPlanCorpus, corpusVersion } from '../services/planCorpus';
@@ -116,7 +117,7 @@ import {
   COORD_COOKIE,
   type CoordinatorRequest,
 } from '../services/coordinatorAuth';
-import { attachDataTerm, dataTermStatusForOrgPage, recordAcceptance, acceptancesCsv } from '../services/dataTerm';
+import { attachDataTerm, dataTermStatusByMember, dataTermStatusForOrgPage, recordAcceptance, acceptancesCsv } from '../services/dataTerm';
 import { coordinators } from '@shared/coordinator-schema';
 import { organizations } from '@shared/org-schema';
 
@@ -788,6 +789,7 @@ export function registerCohortRoutes(app: Express): void {
       const pin = sitePoint(base.site);
       const tracts = pin ? tractStatsAround(pin.lat, pin.lng) : null;
       if (tracts) org.censusTracts = tracts;
+      org.evidence = evidenceFrom(sections, pin ? hazardAtPin(pin.lat, pin.lng).map(h => ({ hazard: h.hazard, level: h.level, source: h.source })) : null);
       const facts = prenoteFacts(orgName, prenote);
       data.fingerprints.set(m.id, createHash('sha1').update(facts).update(prenote.solution?.id ?? '-').digest('hex').slice(0, 12));
       if (prenote.solution) {
@@ -813,6 +815,7 @@ export function registerCohortRoutes(app: Express): void {
       const points = own.filter(o => o.lat != null && o.lng != null).map(o => ({ lat: o.lat!, lng: o.lng! }));
       const tracts = points.length ? tractStatsAroundMany(points) : null;
       if (tracts) unit.censusTracts = tracts; else delete unit.censusTracts;
+      unit.evidence = jointEvidence(evidenceFrom(joint.context.sections(joint.projectState), null), own.flatMap(o => (o.evidence ? [o.evidence] : [])));
       const storedLinks = parsePlanLinks(String((projectSectionsOf(p.cboStateId) as any)?.intervention_type?.fields?._plan_links_json?.value ?? ''));
       if (storedLinks) unit.planLinks = storedLinks.links; else delete unit.planLinks;
       for (const o of own) {
@@ -836,10 +839,27 @@ export function registerCohortRoutes(app: Express): void {
     const d = await boardData(cohortId, lang);
     if (prenotes) for (const [k, v] of Array.from(d.prenotes.entries())) prenotes.set(k, v);
     // In flight right now — the only "pending" the board shows.
-    return d.orgs.map(o => {
+    // ⚠️ Without the assessment's evidence: only `assessedOrgsOf` carries it.
+    return d.orgs.map(({ evidence, ...o }) => {
       const r = d.reading.get(o.memberId);
       return r && planLinksInFlight.has(r.cboStateId) ? { ...o, planLinksPending: true } : o;
     });
+  };
+  /** The same cards with what the assessment reads — for an account that may see it (docs/portfolio-assessment.md). */
+  const assessedOrgsOf = async (cohortId: string, lang: 'pt' | 'en'): Promise<PortfolioOrg[]> => {
+    const evidence = new Map((await boardData(cohortId, lang)).orgs.map(o => [o.memberId, o.evidence]));
+    const orgs = await portfolioOrgsOf(cohortId, lang);
+    const full = orgs.map(o => ({ ...o, evidence: evidence.get(o.memberId) }));
+    const ids = full.flatMap(o => (o.unit?.kind === 'joint' ? o.unit.memberIds : [o.memberId]));
+    // A lookup that fails leaves consent as "not recorded", never as "not accepted".
+    const status = await dataTermStatusByMember(ids).catch(() => null);
+    if (!status) return full;
+    const accepted = new Set(ids.filter(id => status.get(id)?.accepted));
+    return full.map(o => withConsent(o, accepted));
+  };
+  const seesAssessment = (req: Request): boolean => {
+    const c = reqCoordinator(req);
+    return !!c && maySeeAssessment(!c.cohortId);
   };
   const prefsFrom = (raw: any): PortfolioPrefs => ({
     geoWeight: Math.max(0, Math.min(1, Number(raw?.geoWeight ?? DEFAULT_PREFS.geoWeight))),
@@ -926,7 +946,7 @@ export function registerCohortRoutes(app: Express): void {
   app.get('/api/cohort/:coordinatorSlug/preportfolio', wrap(async (req, res) => {
     const cohort = (req as any).cohort as typeof cohorts.$inferSelect;
     const lang = req.query.lang === 'en' ? 'en' : 'pt';
-    const orgs = await portfolioOrgsOf(cohort.id, lang);
+    const orgs = seesAssessment(req) ? await assessedOrgsOf(cohort.id, lang) : await portfolioOrgsOf(cohort.id, lang);
     const d = await boardData(cohort.id, 'pt');
     const settings = cohort.settings as CohortSettings | null;
     const saved = settings?.preportfolio ?? null;
@@ -1005,7 +1025,7 @@ export function registerCohortRoutes(app: Express): void {
     const prev = cur.preportfolio?.groups ?? [];
     const carried = groups.map(g => {
       const best = prev.map(p => ({ p, n: p.memberIds.filter(id => g.memberIds.includes(id)).length })).sort((x, y) => y.n - x.n)[0];
-      return best?.n ? { ...g, title: g.title || best.p.title, story: best.p.story, learnings: best.p.learnings, quote: best.p.quote, ...(best.p.projectId ? { projectId: best.p.projectId } : {}) } : g;
+      return best?.n ? { ...g, title: g.title || best.p.title, story: best.p.story, learnings: best.p.learnings, quote: best.p.quote, ...(best.p.destination ? { destination: best.p.destination } : {}), ...(best.p.projectId ? { projectId: best.p.projectId } : {}) } : g;
     });
     const fingerprints = Object.fromEntries(Array.from(d.fingerprints.entries()));
     await db.update(cohorts).set({ settings: { ...cur, preportfolio: { prefs, groups: carried, updatedAt: now, generatedAt: now, start, fingerprints } } }).where(eq(cohorts.id, cohort.id));
@@ -1125,6 +1145,8 @@ export function registerCohortRoutes(app: Express): void {
           .filter((m: string) => valid.has(m) && !seen.has(m) && (seen.add(m), true)),
         // Vila Flores's part of the page — the story, what was learned, a voice.
         story: text(g?.story, 2000), learnings: text(g?.learnings, 1200), quote: text(g?.quote, 400),
+        // What it is being prepared for. A board that does not show it leaves it as it was; null clears it.
+        ...(() => { const d = g?.destination === undefined ? prev.get(id)?.destination : destinationOf(g.destination)?.id; return d ? { destination: d } : {}; })(),
         // The project a confirmed group became — set by /confirm, never by the board.
         ...(prev.get(id)?.projectId ? { projectId: prev.get(id)!.projectId } : {}),
       };
@@ -1300,7 +1322,10 @@ export function registerCohortRoutes(app: Express): void {
     if (!row?.payload) return res.status(404).send('Nenhum relatório gerado ainda.');
     const [cohort] = await db.select().from(cohorts).where(eq(cohorts.id, req.params.cohortId)).limit(1);
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.send(renderSynergyHtml(row.payload as any, cohort?.name ?? 'a Rede'));
+    // The assessment is read NOW, from the live records — not stored in the
+    // report, which stays the snapshot it was.
+    const assessOrgs = seesAssessment(req) ? await assessedOrgsOf(req.params.cohortId, 'pt').catch(err => { console.error('[assessment] not added to the report:', err?.message || err); return null; }) : null;
+    res.send(renderSynergyHtml(row.payload as any, cohort?.name ?? 'a Rede', assessOrgs));
   }));
 
   /**

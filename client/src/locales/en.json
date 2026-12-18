@@ -349,6 +349,23 @@
       "done": "{{org}} removed from the cohort",
       "failed": "Could not remove {{org}}"
     },
+    "assessment": {
+      "title": "What is in place and what is missing",
+      "steps": "{{n}} next steps",
+      "internal": "Only the OEF team sees this part for now. The rules are under review.",
+      "prepareFor": "Prepare for",
+      "general": "General list, no destination",
+      "draftRules": "What this destination asks for is still a draft.",
+      "of": "{{have}} of {{of}}",
+      "missing": "Missing: {{names}}",
+      "unknown": "Not recorded: {{names}}",
+      "next": "Next steps",
+      "nothing": "Nothing pending on record.",
+      "who": "Who: {{who}}.",
+      "notAsked": "This destination does not ask for it.",
+      "more": "See all ({{n}})",
+      "less": "See fewer"
+    },
     "preportfolio": {
       "confirmResuggest": "This redoes the suggestion and undoes anything moved by hand. Names and stories move to the most similar group. Continue?",
       "confirmFailed": "Could not confirm — please try again.",
