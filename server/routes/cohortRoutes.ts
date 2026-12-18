@@ -64,6 +64,9 @@ import { getSolutionFicha } from '@shared/nbs-solution-fichas';
 import { synergyFactsFrom, synergyExtrasFrom, interestOf, type SynergyFacts } from '@shared/w3-synergies';
 import { proposeSolutionsTable, applyReview, crossAnalysis, doubtsIn, coordinationNoteFor, type SolutionsTable, type PlatformSide, type Hazard3, type CoordinationNote } from '@shared/network-solutions';
 import { networkScope, gridsOf } from '../services/networkFiles';
+import { asCallFile, readCallFiles, wordsFor, newUsage } from '../services/callFileReader';
+import { lineUp, lineUpKnown, reviewScreen, contradictionsOf, outcomeOf, aliasesFrom, aliasKey, type Aliases, type PlatformProposal, type Words } from '@shared/call-projects';
+import { cohortCallFiles, type CallAnswer } from '@shared/cohort-schema';
 import { synergyRequestFrom, settleRequest, SYNERGY_FOCUS, ALL_FOCUS } from '@shared/synergy-focus';
 import { buildCrossWorkbook } from '../services/synergyCrossXlsx';
 import { hazardAtPin } from '../services/sgbPointHazard';
@@ -87,6 +90,7 @@ import { portfolioOrg, suggestGroups, projectCard, jointPortfolioUnit, DEFAULT_P
 import { prenoteInputFor } from '../services/prenoteContext';
 import { renderPrenoteHtml } from '../services/prenotePrint';
 import { renderPreportfolioHtml } from '../services/preportfolioPrint';
+import { evidenceFrom, jointEvidence, withConsent, maySeeAssessment, destinationOf } from '@shared/portfolio-assessment';
 import { buildProjectNarrative, narrativeFacts, narrativeKey } from '../services/projectNarrative';
 import { readPlanLinks, prenoteFacts, planLinksKey } from '../services/planLinks';
 import { loadPlanCorpus, corpusVersion } from '../services/planCorpus';
@@ -113,7 +117,7 @@ import {
   COORD_COOKIE,
   type CoordinatorRequest,
 } from '../services/coordinatorAuth';
-import { attachDataTerm, dataTermStatusForOrgPage, recordAcceptance, acceptancesCsv } from '../services/dataTerm';
+import { attachDataTerm, dataTermStatusByMember, dataTermStatusForOrgPage, recordAcceptance, acceptancesCsv } from '../services/dataTerm';
 import { coordinators } from '@shared/coordinator-schema';
 import { organizations } from '@shared/org-schema';
 
@@ -785,6 +789,7 @@ export function registerCohortRoutes(app: Express): void {
       const pin = sitePoint(base.site);
       const tracts = pin ? tractStatsAround(pin.lat, pin.lng) : null;
       if (tracts) org.censusTracts = tracts;
+      org.evidence = evidenceFrom(sections, pin ? hazardAtPin(pin.lat, pin.lng).map(h => ({ hazard: h.hazard, level: h.level, source: h.source })) : null);
       const facts = prenoteFacts(orgName, prenote);
       data.fingerprints.set(m.id, createHash('sha1').update(facts).update(prenote.solution?.id ?? '-').digest('hex').slice(0, 12));
       if (prenote.solution) {
@@ -810,6 +815,7 @@ export function registerCohortRoutes(app: Express): void {
       const points = own.filter(o => o.lat != null && o.lng != null).map(o => ({ lat: o.lat!, lng: o.lng! }));
       const tracts = points.length ? tractStatsAroundMany(points) : null;
       if (tracts) unit.censusTracts = tracts; else delete unit.censusTracts;
+      unit.evidence = jointEvidence(evidenceFrom(joint.context.sections(joint.projectState), null), own.flatMap(o => (o.evidence ? [o.evidence] : [])));
       const storedLinks = parsePlanLinks(String((projectSectionsOf(p.cboStateId) as any)?.intervention_type?.fields?._plan_links_json?.value ?? ''));
       if (storedLinks) unit.planLinks = storedLinks.links; else delete unit.planLinks;
       for (const o of own) {
@@ -833,10 +839,27 @@ export function registerCohortRoutes(app: Express): void {
     const d = await boardData(cohortId, lang);
     if (prenotes) for (const [k, v] of Array.from(d.prenotes.entries())) prenotes.set(k, v);
     // In flight right now — the only "pending" the board shows.
-    return d.orgs.map(o => {
+    // ⚠️ Without the assessment's evidence: only `assessedOrgsOf` carries it.
+    return d.orgs.map(({ evidence, ...o }) => {
       const r = d.reading.get(o.memberId);
       return r && planLinksInFlight.has(r.cboStateId) ? { ...o, planLinksPending: true } : o;
     });
+  };
+  /** The same cards with what the assessment reads — for an account that may see it (docs/portfolio-assessment.md). */
+  const assessedOrgsOf = async (cohortId: string, lang: 'pt' | 'en'): Promise<PortfolioOrg[]> => {
+    const evidence = new Map((await boardData(cohortId, lang)).orgs.map(o => [o.memberId, o.evidence]));
+    const orgs = await portfolioOrgsOf(cohortId, lang);
+    const full = orgs.map(o => ({ ...o, evidence: evidence.get(o.memberId) }));
+    const ids = full.flatMap(o => (o.unit?.kind === 'joint' ? o.unit.memberIds : [o.memberId]));
+    // A lookup that fails leaves consent as "not recorded", never as "not accepted".
+    const status = await dataTermStatusByMember(ids).catch(() => null);
+    if (!status) return full;
+    const accepted = new Set(ids.filter(id => status.get(id)?.accepted));
+    return full.map(o => withConsent(o, accepted));
+  };
+  const seesAssessment = (req: Request): boolean => {
+    const c = reqCoordinator(req);
+    return !!c && maySeeAssessment(!c.cohortId);
   };
   const prefsFrom = (raw: any): PortfolioPrefs => ({
     geoWeight: Math.max(0, Math.min(1, Number(raw?.geoWeight ?? DEFAULT_PREFS.geoWeight))),
@@ -923,7 +946,7 @@ export function registerCohortRoutes(app: Express): void {
   app.get('/api/cohort/:coordinatorSlug/preportfolio', wrap(async (req, res) => {
     const cohort = (req as any).cohort as typeof cohorts.$inferSelect;
     const lang = req.query.lang === 'en' ? 'en' : 'pt';
-    const orgs = await portfolioOrgsOf(cohort.id, lang);
+    const orgs = seesAssessment(req) ? await assessedOrgsOf(cohort.id, lang) : await portfolioOrgsOf(cohort.id, lang);
     const d = await boardData(cohort.id, 'pt');
     const settings = cohort.settings as CohortSettings | null;
     const saved = settings?.preportfolio ?? null;
@@ -1002,7 +1025,7 @@ export function registerCohortRoutes(app: Express): void {
     const prev = cur.preportfolio?.groups ?? [];
     const carried = groups.map(g => {
       const best = prev.map(p => ({ p, n: p.memberIds.filter(id => g.memberIds.includes(id)).length })).sort((x, y) => y.n - x.n)[0];
-      return best?.n ? { ...g, title: g.title || best.p.title, story: best.p.story, learnings: best.p.learnings, quote: best.p.quote, ...(best.p.projectId ? { projectId: best.p.projectId } : {}) } : g;
+      return best?.n ? { ...g, title: g.title || best.p.title, story: best.p.story, learnings: best.p.learnings, quote: best.p.quote, ...(best.p.destination ? { destination: best.p.destination } : {}), ...(best.p.projectId ? { projectId: best.p.projectId } : {}) } : g;
     });
     const fingerprints = Object.fromEntries(Array.from(d.fingerprints.entries()));
     await db.update(cohorts).set({ settings: { ...cur, preportfolio: { prefs, groups: carried, updatedAt: now, generatedAt: now, start, fingerprints } } }).where(eq(cohorts.id, cohort.id));
@@ -1122,6 +1145,8 @@ export function registerCohortRoutes(app: Express): void {
           .filter((m: string) => valid.has(m) && !seen.has(m) && (seen.add(m), true)),
         // Vila Flores's part of the page — the story, what was learned, a voice.
         story: text(g?.story, 2000), learnings: text(g?.learnings, 1200), quote: text(g?.quote, 400),
+        // What it is being prepared for. A board that does not show it leaves it as it was; null clears it.
+        ...(() => { const d = g?.destination === undefined ? prev.get(id)?.destination : destinationOf(g.destination)?.id; return d ? { destination: d } : {}; })(),
         // The project a confirmed group became — set by /confirm, never by the board.
         ...(prev.get(id)?.projectId ? { projectId: prev.get(id)!.projectId } : {}),
       };
@@ -1297,7 +1322,10 @@ export function registerCohortRoutes(app: Express): void {
     if (!row?.payload) return res.status(404).send('Nenhum relatório gerado ainda.');
     const [cohort] = await db.select().from(cohorts).where(eq(cohorts.id, req.params.cohortId)).limit(1);
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.send(renderSynergyHtml(row.payload as any, cohort?.name ?? 'a Rede'));
+    // The assessment is read NOW, from the live records — not stored in the
+    // report, which stays the snapshot it was.
+    const assessOrgs = seesAssessment(req) ? await assessedOrgsOf(req.params.cohortId, 'pt').catch(err => { console.error('[assessment] not added to the report:', err?.message || err); return null; }) : null;
+    res.send(renderSynergyHtml(row.payload as any, cohort?.name ?? 'a Rede', assessOrgs));
   }));
 
   /**
@@ -1604,6 +1632,199 @@ export function registerCohortRoutes(app: Express): void {
     if (!doc) { res.status(404).json({ error: 'not a file of this network' }); return; }
     await deleteDocument(doc.id);
     await saveNetworkEntry(cohort.id, doc.id, undefined);
+    res.json({ ok: true });
+  }));
+
+  // ═══ A CALL'S FILES — projects read from an application ═══════════════════
+  // docs/call-files.md. The coordination adds the files of a funding call; the
+  // platform reads the projects they describe (a model, every value with its
+  // passage, checked by shared/call-projects.ts), lines each up with what the
+  // organisation has on the platform, and a coordinator answers one screen per
+  // project. Nothing an organisation wrote is changed; only the coordination
+  // sees any of it.
+  const callScope = (callId: string) => `edital:${callId}`;
+  /** Readings in flight, for the progress line. Lost on a restart — the row's age then says "failed". */
+  const callProgress = new Map<string, { done: number; total: number }>();
+  const READING_BOUND_MS = 6 * 60_000;
+  const callOf = async (cohortId: string, callId: string) => {
+    const [row] = await db.select().from(cohortCallFiles).where(and(eq(cohortCallFiles.id, callId), eq(cohortCallFiles.cohortId, cohortId))).limit(1);
+    return row ?? null;
+  };
+  // A reading that has not moved for its bound is over, whatever the row says
+  // (the process that ran it was restarted). The beat is written on every project.
+  const callStatus = (c: typeof cohortCallFiles.$inferSelect) =>
+    c.status === 'reading' && !callProgress.has(c.id) && Date.now() - new Date(c.readingBeat ?? 0).getTime() > READING_BOUND_MS ? 'failed' : c.status;
+  const beat = (callId: string) => db.update(cohortCallFiles).set({ readingBeat: new Date().toISOString() }).where(eq(cohortCallFiles.id, callId)).catch(() => {});
+  /** The platform's side per organisation: the same record the pre-portfolio board reads. */
+  const platformSide = async (cohort: typeof cohorts.$inferSelect): Promise<PlatformProposal[]> => {
+    const board = await boardData(cohort.id, 'pt');
+    const out: PlatformProposal[] = board.orgs.filter(o => !o.unit).map(o => {
+      const pn = board.prenotes.get(o.memberId);
+      return { memberId: o.memberId, orgName: o.orgName, bairro: o.bairro || null, place: pn?.place ?? null, solutionId: o.solutionId, solutionLabel: o.solutionLabel, budget: o.budget };
+    });
+    // An organisation with no session yet is still an organisation a project can belong to.
+    const known = new Set(out.map(o => o.memberId));
+    for (const m of await networkMembers(cohort)) if (!known.has(m.id)) out.push({ memberId: m.id, orgName: m.orgName, solutionId: null, solutionLabel: null, budget: null });
+    return out;
+  };
+  const callFilesOf = async (callId: string) => (await listDocumentsForScope({ orgId: callScope(callId) }))
+    .sort((a, b) => a.filename.localeCompare(b.filename))
+    .map(d => asCallFile(d.id, d.filename, String((d as any).fullText ?? '')));
+  /** Names a coordinator already matched to an organisation, in any call of this network. */
+  const aliasesOf = async (cohortId: string): Promise<Aliases> => {
+    const rows = await db.select().from(cohortCallFiles).where(eq(cohortCallFiles.cohortId, cohortId));
+    return aliasesFrom(rows.map(r => ({ projects: r.reading?.projects ?? [], answers: r.answers ?? {} })));
+  };
+  const readCall = (cohort: typeof cohorts.$inferSelect, callId: string) => {
+    callProgress.set(callId, { done: 0, total: 0 });
+    void (async () => {
+      const usage = newUsage();
+      try {
+        const files = await callFilesOf(callId);
+        if (!files.some(f => f.text.trim())) throw new Error('nenhum dos arquivos tem texto que possa ser lido');
+        const reading = await readCallFiles(files, { usage, onProgress: (done, total) => { callProgress.set(callId, { done, total }); void beat(callId); } });
+        const platform = await platformSide(cohort);
+        const words: Record<string, Words> = {};
+        for (const p of reading.projects) {
+          const w = await wordsFor(lineUp(p, platform), files);
+          if (w) words[p.key] = w;
+        }
+        await db.update(cohortCallFiles).set({ status: 'ready', reading, words, error: null, updatedAt: new Date() }).where(eq(cohortCallFiles.id, callId));
+        console.log(`[call-files] ${callId}: ${reading.projects.length} project(s), ${reading.missed.length} missed, ${Math.round(reading.ms / 1000)} s · ${usage.calls} calls, ${usage.input} in, ${usage.cacheRead} cached, ${usage.output} out`);
+      } catch (err: any) {
+        console.error(`[call-files] ${callId}: reading failed:`, err?.message || err);
+        await db.update(cohortCallFiles).set({ status: 'failed', error: String(err?.message || err).slice(0, 300), updatedAt: new Date() }).where(eq(cohortCallFiles.id, callId)).catch(() => {});
+      } finally { callProgress.delete(callId); }
+    })();
+  };
+  const callView = async (c: typeof cohortCallFiles.$inferSelect) => {
+    const docs = await listDocumentsForScope({ orgId: callScope(c.id) });
+    const projects = c.reading?.projects ?? [];
+    return {
+      id: c.id, label: c.label, status: callStatus(c), error: c.error ?? null,
+      progress: callProgress.get(c.id) ?? null,
+      files: docs.map(toDocumentMeta),
+      projects: projects.length, missed: c.reading?.missed ?? [],
+      answered: Object.keys(c.answers ?? {}).length,
+      readAt: c.reading?.at ?? null, seconds: c.reading ? Math.round(c.reading.ms / 1000) : null,
+    };
+  };
+
+  app.get('/api/cohort/:coordinatorSlug/call-files', wrap(async (req, res) => {
+    const cohort = (req as any).cohort;
+    const rows = await db.select().from(cohortCallFiles).where(eq(cohortCallFiles.cohortId, cohort.id));
+    res.json({ calls: await Promise.all(rows.sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))).map(callView)) });
+  }));
+
+  /** Add files. With `callId` they join that call (same name = newer version); without, a new call is created. Reading starts at once. */
+  app.post('/api/cohort/:coordinatorSlug/call-files', upload.array('files', 8), wrap(async (req, res) => {
+    const cohort = (req as any).cohort;
+    const files = ((req as any).files ?? []) as Array<{ originalname: string; mimetype: string; size: number; buffer: Buffer }>;
+    if (!files.length) { res.status(400).json({ error: 'No file uploaded' }); return; }
+    let call = req.body?.callId ? await callOf(cohort.id, String(req.body.callId)) : null;
+    if (req.body?.callId && !call) { res.status(404).json({ error: 'not a call of this network' }); return; }
+    if (!call) {
+      const label = String(req.body?.label ?? '').trim().slice(0, 40);
+      if (!label) { res.status(400).json({ error: 'label required' }); return; }
+      [call] = await db.insert(cohortCallFiles).values({ cohortId: cohort.id, label, status: 'reading', readingBeat: new Date().toISOString() }).returning();
+    }
+    const scope = callScope(call.id);
+    const unread: string[] = [];
+    for (const file of files) {
+      const parsed = await saveAndParseUpload(file.buffer, file.originalname, path.join(UPLOAD_RUNS_DIR, `edital-${call.id}`), file.mimetype, 'pt');
+      const doc = await storeDocument(file, parsed, { orgId: scope, cboStateId: null, purpose: 'edital', droppedInPhase: null, source: 'coordinator' });
+      if (parsed.parseError) unread.push(doc.filename);
+      for (const old of (await listDocumentsForScope({ orgId: scope })).filter(d => d.id !== doc.id && d.filename === doc.filename)) await deleteDocument(old.id);
+    }
+    // The answers stay: a screen is keyed by its project, and one that reads the same is answered already.
+    await db.update(cohortCallFiles).set({ status: 'reading', error: null, readingBeat: new Date().toISOString(), updatedAt: new Date() }).where(eq(cohortCallFiles.id, call.id));
+    readCall(cohort, call.id);
+    res.status(201).json({ call: await callView({ ...call, status: 'reading', readingBeat: new Date().toISOString() }), unread });
+  }), uploadErrorHandler);
+
+  app.post('/api/cohort/:coordinatorSlug/call-files/:callId/read', wrap(async (req, res) => {
+    const cohort = (req as any).cohort;
+    const call = await callOf(cohort.id, req.params.callId);
+    if (!call) { res.status(404).json({ error: 'not a call of this network' }); return; }
+    if (callProgress.has(call.id)) { res.status(409).json({ error: 'already reading' }); return; }
+    await db.update(cohortCallFiles).set({ status: 'reading', error: null, readingBeat: new Date().toISOString(), updatedAt: new Date() }).where(eq(cohortCallFiles.id, call.id));
+    readCall(cohort, call.id);
+    res.json({ ok: true });
+  }));
+
+  /** The screens a coordinator answers, built now from the stored reading and the platform as it stands. */
+  app.get('/api/cohort/:coordinatorSlug/call-files/:callId/review', wrap(async (req, res) => {
+    const cohort = (req as any).cohort;
+    const call = await callOf(cohort.id, req.params.callId);
+    if (!call?.reading) { res.status(404).json({ error: 'no reading for this call yet' }); return; }
+    const files = await callFilesOf(call.id);
+    const platform = await platformSide(cohort);
+    const answers = call.answers ?? {};
+    const aliases = await aliasesOf(cohort.id);
+    const screens = call.reading.projects.map(p => {
+      // A name answered in an earlier call is not asked again.
+      const first = aliases[aliasKey(p.organisation.name)] && !answers[`who:${p.key}`] ? lineUpKnown(p, platform, answers, aliases) : lineUp(p, platform);
+      const l = lineUpKnown(p, platform, answers, aliases);
+      // The wording was written before anyone said who this is: once the project has moved to an
+      // organisation of the network, its summary is the plain one; the points to ask stay.
+      const w = call.words?.[p.key];
+      const screen = reviewScreen(l, files, w && first.relation === 'unknown-org' && l.relation !== 'unknown-org' ? { ...w, summary: '', question: undefined } as Words : w, call.label);
+      // "Who is this" comes first and keeps its own answer; once answered with an organisation, the project's real screen follows.
+      const who = first.relation === 'unknown-org' ? { ...reviewScreen(first, files, call.words?.[p.key], call.label), key: `who:${p.key}` } : null;
+      return { who, screen: who && l.relation === 'unknown-org' ? null : screen };
+    });
+    const matched = new Set(call.reading.projects.map(p => lineUpKnown(p, platform, answers, aliases).memberId).filter(Boolean));
+    res.json({
+      call: await callView(call),
+      contradictions: call.reading.projects.flatMap(p => contradictionsOf(p).map(c => ({ project: p.key, organisation: p.organisation.name, ...c }))),
+      screens: screens.flatMap(s => [s.who, s.screen].filter(Boolean)),
+      notMentioned: platform.filter(p => !matched.has(p.memberId)).map(p => ({ memberId: p.memberId, orgName: p.orgName, solutionLabel: p.solutionLabel })),
+      members: platform.map(p => ({ id: p.memberId, orgName: p.orgName })),
+      answers,
+    });
+  }));
+
+  /** What the answers add up to: projects by organisation, three amounts, what is open, what to ask. Rebuilt on every read. */
+  app.get('/api/cohort/:coordinatorSlug/call-files/:callId/outcome', wrap(async (req, res) => {
+    const cohort = (req as any).cohort;
+    const call = await callOf(cohort.id, req.params.callId);
+    if (!call?.reading) { res.status(404).json({ error: 'no reading for this call yet' }); return; }
+    const outcome = outcomeOf(call.reading.projects, await platformSide(cohort), call.answers ?? {},
+      { files: await callFilesOf(call.id), words: call.words ?? {}, callLabel: call.label, aliases: await aliasesOf(cohort.id) });
+    res.json({ label: call.label, outcome, off: Object.entries(call.answers ?? {}).filter(([, a]) => a.choice === 'off').map(([key, a]) => ({ key, note: a.note ?? '', by: a.by, at: a.at })) });
+  }));
+
+  app.put('/api/cohort/:coordinatorSlug/call-files/:callId/answers', wrap(async (req, res) => {
+    const cohort = (req as any).cohort;
+    const call = await callOf(cohort.id, req.params.callId);
+    if (!call?.reading) { res.status(404).json({ error: 'no reading for this call yet' }); return; }
+    const key = String(req.body?.key ?? '');
+    const valid = key === '__file__' || key === '__rest__' || call.reading.projects.some(p => p.key === key || `who:${p.key}` === key);
+    const choice = String(req.body?.choice ?? '').slice(0, 20);
+    if (!valid || !choice) { res.status(400).json({ error: 'unknown screen or empty answer' }); return; }
+    const answer: CallAnswer = {
+      choice,
+      ...(req.body?.note ? { note: String(req.body.note).slice(0, 600) } : {}),
+      ...(req.body?.memberId ? { memberId: String(req.body.memberId) } : {}),
+      ...(Array.isArray(req.body?.ask) ? { ask: req.body.ask.map(Number).filter(Number.isInteger).slice(0, 8) } : {}),
+      by: reqCoordinator(req)?.email ?? 'admin', at: new Date().toISOString(),
+    };
+    // ONE statement per column: two coordinators answering different screens do not undo each other.
+    await db.update(cohortCallFiles).set({
+      answers: sql`coalesce(${cohortCallFiles.answers}, '{}'::jsonb) || jsonb_build_object(${key}::text, ${JSON.stringify(answer)}::jsonb)`,
+      history: sql`coalesce(${cohortCallFiles.history}, '[]'::jsonb) || ${JSON.stringify([{ key, ...answer }])}::jsonb`,
+      updatedAt: new Date(),
+    } as any).where(eq(cohortCallFiles.id, call.id));
+    res.json({ ok: true, answer });
+  }));
+
+  /** Removing a call removes its files, its reading and every answer given about it. */
+  app.delete('/api/cohort/:coordinatorSlug/call-files/:callId', wrap(async (req, res) => {
+    const cohort = (req as any).cohort;
+    const call = await callOf(cohort.id, req.params.callId);
+    if (!call) { res.status(404).json({ error: 'not a call of this network' }); return; }
+    for (const d of await listDocumentsForScope({ orgId: callScope(call.id) })) await deleteDocument(d.id);
+    await db.delete(cohortCallFiles).where(eq(cohortCallFiles.id, call.id));
     res.json({ ok: true });
   }));
 

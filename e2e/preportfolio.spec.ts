@@ -251,6 +251,42 @@ test.describe('the pre-portfolio — the board', () => {
     }
   });
 
+  test('a late reply from another network never replaces the board of the one that is open', async ({ page }) => {
+    const api = new TestApi(page.request);
+    test.skip(!(await api.ping()).fakeModel, 'needs the fake model');
+    const tag = randomUUID().slice(0, 6);
+    const cohort = (await api.createCohort(`Late reply ${tag}`)).cohort;
+    for (const [name, lat] of [['Horta do Sol', '-30.0198'], ['Rua Verde', '-30.0201']]) {
+      const m = (await api.inviteMember(cohort.id, { orgName: name, neighborhood: 'Floresta', withSession: true })).member;
+      await api.seedState(m.cboStateId, { phase: 4, language: 'pt', sections: seedOrg(name, 'Floresta', lat, '-51.2032', 'alagamento', 'jardins-de-chuva') });
+    }
+    await api.createCoordinator({ email: `late-${tag}@e2e.test`, password: 'pw-123456' }); // no cohort = admin
+    const slug = cohort.coordinatorSlug;
+    await page.request.post(`/api/cohort/${slug}/preportfolio/generate`, { data: { prefs: { geoWeight: 0.5, theme: null, allowSingle: false } } });
+
+    // An admin's page opens on the default network, then moves to the one in the
+    // link. Hold every reply that is not for this one until its board is shown.
+    let release!: () => void;
+    const shown = new Promise<void>(r => { release = r; });
+    let held = 0, delivered = 0;
+    await page.route(/\/api\/cohort\/[^/]+\/preportfolio\?/, async route => {
+      if (route.request().url().includes(`/${slug}/`)) return route.continue();
+      held++;
+      const response = await route.fetch();
+      await shown;
+      await route.fulfill({ response }).catch(() => {});
+      delivered++;
+    });
+    await page.goto(`/orchestrator?cohort=${slug}&view=projects`);
+    const board = page.getByTestId('preportfolio-board');
+    await expect(board).toContainText('Horta do Sol', { timeout: 30_000 });
+    expect(held, 'the page asked for another network first').toBeGreaterThan(0);
+    release();
+    await expect.poll(() => delivered).toBe(held);
+    await page.waitForTimeout(500);
+    await expect(board).toContainText('Horta do Sol');
+  });
+
   test('an organisation without a pre-note waits in the tray, and costs no model call', async ({ page }) => {
     const api = new TestApi(page.request);
     test.skip(!(await api.ping()).fakeModel, 'needs the fake model');

@@ -28,6 +28,7 @@ import { approvalRequirement } from './nbs-approvals';
 import { buildPrenote, prenoteInputFromSections, type Prenote } from './e4-prenote';
 import type { PlanLink } from './plan-links';
 import { parseVisit } from './e4-visit';
+import type { AssessEvidence } from './portfolio-assessment';
 
 type Lang = 'pt' | 'en';
 
@@ -112,6 +113,11 @@ export interface PortfolioOrg {
    * several units in one column — is the board's group (`projectCard`).
    */
   unit?: PortfolioUnit;
+  /**
+   * What the assessment reads (shared/portfolio-assessment.ts) — set by the
+   * server, and sent only to an account that may see the assessment.
+   */
+  evidence?: AssessEvidence;
 }
 
 /** The three kinds of card a board can hold: an org alone, a joint project, or (a column) a grouping of units. */

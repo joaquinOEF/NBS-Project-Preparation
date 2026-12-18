@@ -61,6 +61,8 @@ export type CohortSettings = {
       id: string; title: string; memberIds: string[];
       /** Vila Flores's part of the project page. */
       story?: string; learnings?: string; quote?: string;
+      /** What the group is being prepared for (shared/portfolio-assessment.ts → DESTINATIONS). Absent = the general list. */
+      destination?: string;
       /** The project this group became on "confirmar". */
       projectId?: string;
     }>;
@@ -237,6 +239,48 @@ export const cohortProjects = pgTable('cohort_projects', {
 });
 
 export type CohortProject = typeof cohortProjects.$inferSelect;
+
+// ── A CALL'S FILES (docs/call-files.md) ─────────────────────────────────────
+// One row per funding call the coordination added files for: what the platform
+// read out of them, the wording of each review screen, and what a coordinator
+// answered. The files themselves are `documents` rows under the scope
+// `edital:<id>`. A reading runs to ~150 KB, which is why this is a table and
+// not a key of `cohort.settings` — that blob travels with every cohort read.
+//
+// ⚠️ NEW TABLE — needs `npm run db:push` on Replit BEFORE the republish that
+// carries it. A missing table 500s only the call-file routes.
+export interface CallAnswer {
+  choice: string;
+  /** "Something is off": what, in the coordinator's words. */
+  note?: string;
+  /** "Who is this": the organisation of the network it was said to be. */
+  memberId?: string | null;
+  /** The points kept for the organisation, by position on the screen. */
+  ask?: number[];
+  by: string;
+  at: string;
+}
+export const cohortCallFiles = pgTable('cohort_call_files', {
+  id: varchar('id').primaryKey().default(sql`gen_random_uuid()`),
+  cohortId: varchar('cohort_id').notNull(),
+  /** The short name the tags carry: "novo · Fundo Clima". */
+  label: text('label').notNull(),
+  /** reading → ready | failed. A reading older than its bound is shown as failed. */
+  status: text('status').notNull().default('reading'),
+  error: text('error'),
+  /** When the reading in flight last moved, as an ISO string — text on purpose: the `timestamp` columns come back in server-local time. */
+  readingBeat: text('reading_beat'),
+  reading: jsonb('reading').$type<import('./call-projects').CallReading | null>(),
+  /** Review-screen wording per project key (the third pass). */
+  words: jsonb('words').$type<Record<string, import('./call-projects').Words>>().notNull().default({}),
+  /** Answers per screen key; `__file__` is the screen about the application itself. */
+  answers: jsonb('answers').$type<Record<string, CallAnswer>>().notNull().default({}),
+  /** Every answer given, in order, including the ones later changed. */
+  history: jsonb('history').$type<Array<CallAnswer & { key: string }>>().notNull().default([]),
+  createdAt: timestamp('created_at').defaultNow(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+});
+export type CohortCallFile = typeof cohortCallFiles.$inferSelect;
 
 // Default workshops seed — Vila Flores 6-meeting convening series.
 // W6 is the wrap-up; doesn't unlock new content (unlocksPhase = 5 = no-op).

@@ -11,6 +11,8 @@ import { worryWords, solutionWords, familiaWords } from './synergyReport';
 import type { SynergyReport } from './synergyReport';
 import { HAZARDS3, STRENGTH_PT, type OutsideCross, type MatchHow } from '@shared/network-solutions';
 import { SYNERGY_FOCUS, ALL_FOCUS, printsFocus, type SynergyFocusId } from '@shared/synergy-focus';
+import { assessGroup, unitsForNames, ASSESSMENT_AUDIENCE, STATE_LABEL, type EvidenceState } from '@shared/portfolio-assessment';
+import type { PortfolioOrg } from '@shared/preportfolio';
 
 const esc = (s: unknown): string =>
   String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -145,7 +147,34 @@ function outsideHtml(c: OutsideCross, show: (id: SynergyFocusId) => boolean): st
   ${any ? matching : ''}`;
 }
 
-export function renderSynergyHtml(r: SynergyReport, cohortName = 'a Rede'): string {
+// ── What each programme line has, and what it still needs ─────────────────────
+// docs/portfolio-assessment.md. A word beside every colour, so the page reads
+// in black and white. While the rules await review the section is on screen for
+// the OEF team and never in the PDF (`noprint`), which goes to the partners.
+function assessmentHtml(r: SynergyReport, orgs: PortfolioOrg[]): string {
+  const lines = (r.narrative?.lines ?? []).map(l => ({ l, ...unitsForNames(l.orgNames, orgs) })).filter(x => x.ids.length);
+  if (!lines.length) return '';
+  const read = lines.map(x => ({ ...x, a: assessGroup(x.ids, orgs) }));
+  const dot = (s: EvidenceState | null) => (s ? `<span class="ev ev-${s}">${STATE_LABEL[s].pt}</span>` : '');
+  const internal = (ASSESSMENT_AUDIENCE as string) === 'oef';
+  const today = new Date().toLocaleDateString('pt-BR');
+  return `<section class="${internal ? 'noprint' : ''}" data-testid="synergy-assessment">
+  <h2${internal ? '' : ' class="pb"'}>O que cada linha já tem e o que falta</h2>
+  ${internal ? '<p class="note" style="margin:0 0 10px"><strong>Só a equipe OEF vê esta seção</strong>, e ela não sai no PDF. As regras ainda estão em revisão.</p>' : ''}
+  <p class="hyp">Calculado dos registros de hoje (${esc(today)}), que podem ser mais novos que o relatório. Descreve o que está registrado em cada projeto, não a organização.</p>
+  <div class="evw"><table class="evt">
+    <thead><tr><th></th>${read.map(x => `<th>${esc(x.l.namePt)}<small>${esc(x.a.orgNames.join(', '))}</small></th>`).join('')}</tr></thead>
+    <tbody>${read[0].a.criteria.map((c, i) => `<tr><th>${esc(c.label)}</th>${read.map(x => { const k = x.a.criteria[i]; return `<td>${dot(k.state)}${esc(k.headline)}</td>`; }).join('')}</tr>`).join('')}</tbody>
+  </table></div>
+  ${read.map(x => `<div class="grp">
+    <h3>${esc(x.l.namePt)}: próximos passos</h3>
+    ${x.unknown.length ? `<p class="muted" style="margin:0 0 6px;font-size:12.5px">Sem registro atual na plataforma: ${esc(x.unknown.join(', '))}.</p>` : ''}
+    ${x.a.priorities.length ? `<ol class="evp">${x.a.priorities.map(p => `<li><strong>${esc(p.action)}</strong><br>${esc(p.gap)} <span class="muted">Quem: ${esc(p.who)}.</span></li>`).join('')}</ol>` : '<p style="margin:0">Nada pendente nos registros.</p>'}
+  </div>`).join('')}
+  </section>`;
+}
+
+export function renderSynergyHtml(r: SynergyReport, cohortName = 'a Rede', assessOrgs: PortfolioOrg[] | null = null): string {
   const show = (id: SynergyFocusId) => printsFocus(r.request, id);
   // "rede" is everything this report computed before it had a second input.
   // Left out of a focused report by emptying what those sections print from —
@@ -219,6 +248,10 @@ export function renderSynergyHtml(r: SynergyReport, cohortName = 'a Rede'): stri
   .read h3 { font-size: 14px; margin: 0 0 4px; } .read p { margin: 0 0 10px; font-size: 13.5px; } .read ul { margin: 0 0 8px; padding-left: 17px; } .read li { font-size: 13px; margin-bottom: 2px; }
   .note { font-size: 12px; color: #5c665f; border-left: 3px solid #e8d5a6; padding: 6px 11px; margin: 10px 0 0; }
   h4 { font-size: 12.5px; color: #5c665f; margin: 12px 0 3px; } ul.mt { columns: 2; font-size: 12.5px; margin: 0; padding-left: 17px; }
+  .evw { overflow-x: auto; margin: 0 0 14px; } .evt th { text-transform: none; letter-spacing: 0; font-size: 12.5px; color: #16201a; min-width: 120px; padding-right: 10px; } .evt td { font-size: 12.5px; padding-right: 10px; }
+  .ev { display: block; width: fit-content; border-radius: 4px; padding: 0 6px; font-size: 11px; font-weight: 600; margin-bottom: 3px; border: 1px solid; }
+  .ev-tem { color: #1f6f54; background: #eaf5ef; } .ev-parte { color: #8a5f0a; background: #fdf4e0; } .ev-falta { color: #b3372e; background: #fcefed; } .ev-sem-registro { color: #5c665f; border-style: dashed; }
+  .evp { margin: 0; padding-left: 20px; } .evp li { font-size: 13px; margin-bottom: 7px; }
   footer { margin-top: 32px; border-top: 1px solid #d9e0da; padding-top: 12px; font-size: 11.5px; color: #8a938c; }
   .noprint button { font: inherit; font-size: 14px; font-weight: 600; padding: 9px 16px;
                     border: 1px solid #2c6b4b; background: #2c6b4b; color: #fff; border-radius: 7px; cursor: pointer; }
@@ -275,6 +308,8 @@ export function renderSynergyHtml(r: SynergyReport, cohortName = 'a Rede'): stri
     </div>`).join('')}` : ''}` : `
   <h2>Leitura transversal</h2>
   <p class="hyp">A narrativa não foi gerada${r.narrativeReason ? ` — ${esc(r.narrativeReason)}` : ''}.${show('rede') ? ' Os agrupamentos calculados abaixo seguem válidos.' : ''}</p>`}
+
+  ${assessOrgs ? assessmentHtml(r, assessOrgs) : ''}
 
   ${a.groups.length ? `<h2>Agrupamentos calculados</h2>
   <p class="hyp">Derivados das respostas, sem interpretação. Cada um diz por que essas organizações ficaram juntas.</p>

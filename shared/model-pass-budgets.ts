@@ -217,6 +217,37 @@ export const PASS_BUDGETS: PassBudget[] = [
       'that one answer comes from the fixed policy instead of from the organisation\'s record — a chip that moves the walk on, or an honest "não sabemos dizer" where words were asked for',
     blocking: false,
   },
+  {
+    id: 'callFileFind',
+    env: 'CALL_FILES_FIND_TIMEOUT_MS',
+    capMs: 60_000,
+    measuredMs: 13_092,
+    measuredOn: '2026-12-15',
+    how: 'One live reading of a two-file application (a 285,000-character text and a 98,000-character budget workbook, five projects) on claude-opus-5-5, 15 Dec 2026, files sent once and reused from the prompt cache: ' + 'the one call that lists the projects took 13.1 s. scripts/call-file-read.ts prints it ("timing callFileFind").',
+    costsWhenItFires: 'the call shows "a leitura não terminou" and no project is read; a coordinator reads again by hand',
+    blocking: false,
+  },
+  {
+    id: 'callFileRead',
+    env: 'CALL_FILES_READ_TIMEOUT_MS',
+    capMs: 240_000,
+    measuredMs: 72_995,
+    measuredOn: '2026-12-15',
+    how: 'One live reading of a two-file application (a 285,000-character text and a 98,000-character budget workbook, five projects) on claude-opus-5-5, 15 Dec 2026, files sent once and reused from the prompt cache: ' + 'the five project readings took 26.8, 50.3, 51.2, 71.3 and 73.0 s (up to 16,000 output tokens each; the first alone, then up to three at a time). ' +
+      'Seven earlier whole readings of the same files ran 98–150 s end to end. scripts/call-file-read.ts prints it ("timing callFileRead").',
+    costsWhenItFires: 'that project is tried once more and, failing again, is listed under "Não lido(s)" on the call — named, never silently absent',
+    blocking: false,
+  },
+  {
+    id: 'callFileWords',
+    env: 'CALL_FILES_WORDS_TIMEOUT_MS',
+    capMs: 60_000,
+    measuredMs: 13_720,
+    measuredOn: '2026-12-15',
+    how: 'One live reading of a two-file application (a 285,000-character text and a 98,000-character budget workbook, five projects) on claude-opus-5-5, 15 Dec 2026, files sent once and reused from the prompt cache: ' + 'the five wording calls (excerpts only, not the whole files) took 8.3, 9.7, 9.7, 10.3 and 13.7 s. scripts/call-file-read.ts --words prints it ("timing callFileWords").',
+    costsWhenItFires: "that project's review screen shows the plain summary built from the facts and has no points to ask the organisation",
+    blocking: false,
+  },
 ];
 
 export function passBudget(id: string): PassBudget | null {
