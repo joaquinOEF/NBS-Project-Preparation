@@ -156,6 +156,87 @@ test.describe("a call's files — from upload to what the answers add up to", ()
     expect((await page.request.get(`${base}/${callId}/review`)).status()).toBe(404);
   });
 
+  test('corrected, added and answered: what the reports read follows, and the organisation sees none of it', async ({ page }) => {
+    const api = new TestApi(page.request);
+    test.skip(!(await api.ping()).fakeModel, 'needs the fake model');
+    const cohort = (await api.createCohort(`Rede ${randomUUID().slice(0, 6)}`)).cohort;
+    await api.createCoordinator({ email: `edital-${randomUUID()}@e2e.test`, password: 'pw-123456', cohortId: cohort.id });
+    const aurora = (await api.inviteMember(cohort.id, { orgName: 'Associação Aurora', neighborhood: 'Centro', withSession: true })).member;
+    const ventos = (await api.inviteMember(cohort.id, { orgName: 'Instituto Quatro Ventos', neighborhood: 'Centro', withSession: true })).member;
+    const base = `/api/cohort/${cohort.coordinatorSlug}/call-files`;
+    const callId = (await (await page.request.post(base, { multipart: { label: 'Fundo Teste', files: upload('candidatura.txt', SHEET) } })).json()).call.id;
+    const status = async () => (await (await page.request.get(base)).json()).calls[0];
+    await expect.poll(async () => (await status()).status, { timeout: 30_000 }).toBe('ready');
+
+    const review = async () => (await (await page.request.get(`${base}/${callId}/review`)).json());
+    const outcome = async () => (await (await page.request.get(`${base}/${callId}/outcome`)).json()).outcome;
+    const correct = (data: any) => page.request.put(`${base}/${callId}/corrections`, { data });
+    const key = (await review()).screens.find((s: any) => s.title === 'Associação Aurora').key;
+    const synergy = async () => (await (await page.request.get(`/api/cohort/${cohort.id}/synergies`)).json());
+    const run = async () => {
+      expect((await page.request.post(`/api/cohort/${cohort.id}/synergies`, { data: {} })).status()).toBe(202);
+      await expect.poll(async () => (await synergy()).status, { timeout: 60_000 }).toBe('done');
+    };
+
+    // Before anybody confirms: the report names what it leaves out and why, and counts nothing.
+    await run();
+    let s = await synergy();
+    expect(s.report.calls.rows).toHaveLength(0);
+    expect(s.calls.leftOut.map((x: any) => x.why).sort()).toEqual(['unanswered', 'who', 'who']);
+
+    // On the screen: "Tem algo errado" → another total, a part taken out, then the corrected project is confirmed.
+    await page.goto(`/orchestrator?view=projects&edital=${callId}&tela=${encodeURIComponent(key)}`);
+    await expect(page.getByTestId('call-review-step')).toHaveAttribute('data-key', key);
+    await page.getByTestId('call-option-off').click();
+    await page.getByTestId('call-fix-total').fill('750.000');
+    await page.getByTestId('call-fix-part').filter({ hasText: 'Caminhão' }).getByRole('button', { name: 'tirar' }).click();
+    await page.getByTestId('call-part-add').click();
+    await page.getByTestId('call-new-part').getByLabel('Nome da parte').fill('Horta comunitária');
+    await page.getByTestId('call-fix-save').click();
+    await expect(page.getByTestId('call-fixed')).toBeVisible();
+    await page.getByTestId('call-option-file').click();
+    await page.getByTestId('call-review-next').click();
+    await expect.poll(async () => (await outcome()).totals.asked).toMatchObject({ low: 750000, high: 750000, n: 1 });
+    const parts = (await review()).screens.find((x: any) => x.key === key);
+    expect(parts.parts.map((x: any) => x.name)).toContain('Caminhão para coleta'); // the files still say it
+    expect(parts.lined.project.items.map((x: any) => x.name)).not.toContain('Caminhão para coleta');
+
+    // A project the reading missed, and an answer an organisation gave.
+    expect((await correct({ kind: 'add', project: { memberId: 'nobody', title: 'X' } })).status()).toBe(400);
+    const added = await (await correct({ kind: 'add', project: { memberId: ventos.id, title: 'Viveiro da esquina', summary: 'Um viveiro.', total: 50000, parts: [] } })).json();
+    expect((await correct({ kind: 'reply', projectKey: key, point: 'Quem cuida do jardim?', answer: 'O mutirão de sábado' })).ok()).toBe(true);
+    const o = await outcome();
+    expect(o.totals.asked).toMatchObject({ low: 800000, n: 2 });
+    expect(o.orgs.find((g: any) => g.memberId === aurora.id).replies).toMatchObject([{ answer: 'O mutirão de sábado' }]);
+
+    // The report written before says so; run again, it carries both.
+    expect((await synergy()).calls.changed).toBe(2);
+    await run();
+    s = await synergy();
+    expect(s.calls.changed).toBe(0);
+    expect(s.report.calls.rows.map((x: any) => x.title).sort()).toEqual(['Quintal que Bebe a Chuva', 'Viveiro da esquina']);
+    const html = await (await page.request.get(`/api/cohort/${cohort.id}/synergies/print`)).text();
+    expect(html).toContain('O que as candidaturas acrescentam');
+    expect(html).toContain('corrigido pela coordenação');
+
+    // A newer version of the file: same facts keep the answer; another amount asks again, with the correction kept.
+    await page.request.post(base, { multipart: { callId, files: upload('candidatura.txt', SHEET.replace('R$ 95.000,00', 'R$ 99.000,00')) } });
+    await expect.poll(async () => (await status()).status, { timeout: 30_000 }).toBe('ready');
+    expect((await outcome()).orgs.find((g: any) => g.memberId === aurora.id).rows.find((r: any) => r.projectKey === key).pending.why).toBe('changed');
+    expect((await review()).screens.find((x: any) => x.key === key)).toMatchObject({ changed: true, fix: { fix: { total: 750000 } } });
+
+    // Taking the added project out is as easy as adding it.
+    await correct({ kind: 'add', key: added.key });
+    expect((await outcome()).orgs.some((g: any) => g.memberId === ventos.id)).toBe(false);
+
+    // ⚠️ Nothing of it on the organisation's own page: not the session, not its folder.
+    for (const url of [`/api/cbo/${aurora.cboStateId}`, `/api/cbo/${aurora.cboStateId}/export`, `/api/cbo-member/by-token/${aurora.capabilityToken}`]) {
+      const r = await page.request.get(url);
+      expect(r.ok(), url).toBe(true);
+      expect((await r.body()).toString('utf8'), url).not.toMatch(/Fundo Teste|Quintal que Bebe/);
+    }
+  });
+
   test("another network's coordinator cannot read or answer it", async ({ page, request, browser }) => {
     const api = new TestApi(page.request);
     test.skip(!(await api.ping()).fakeModel, 'needs the fake model');

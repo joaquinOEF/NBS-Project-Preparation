@@ -45,6 +45,34 @@ scale, numbers, stage, land and permits, receiving the money, upkeep, consent.
 What the chosen destination asks for comes first. A step disappears when the
 fact changes. There is no box to tick.
 
+## With the application
+
+Under a criterion, one line per funding call whose projects the coordination
+confirmed (`docs/call-files.md`): a part that is strong for the site's high
+risk, a solution where the platform has none, the land document, the amount
+requested per organisation. It never changes a state, a count or a next step,
+and the amounts are never added up: a request is not money received.
+
+## What the coordination records
+
+"Registrar o que já foi feito", at the foot of each group's panel: facts that
+happen outside the platform. Filling one closes its step; emptying it opens the
+step again.
+
+| Fact | Kept per | Where |
+|---|---|---|
+| Authorisation: requested, given | project | `cohort.settings.projectRecords` |
+| Who looks after it once built | project | same |
+| Who receives the funds (a member, or a partner's name) | group | the board's draft, `groups[].receiver` |
+| Contact in the city | group | the board's draft, `groups[].cityContact` |
+
+A project's facts follow it when it changes group and survive "Gerar de novo".
+A joint project has its own record (`recordKey`). A member named to receive
+closes the step only when its CNPJ is on record. The report's lines read the
+projects' facts; they are not board groups, so the group's two do not apply
+and the report never asks for a contact.
+Never written on an organisation's record. No `db:push`.
+
 ## Destinations
 
 City government, larger funder, small grant. The size references come from
@@ -55,11 +83,6 @@ yet, and the page says so. ⚠️ The requirements are a draft
 
 ## Not built yet
 
-- **Places to record** that an authorisation was requested or given, the
-  contact in the city, the organisation that receives the funds. Until then
-  "authorisation" can only read "not recorded".
-- **"With the application"**: a second line showing what would change if a
-  funding application were built. Needs the call-files work on `main`.
 - One project with a version per call; a page and a folder to take out.
 
 ## Known limits

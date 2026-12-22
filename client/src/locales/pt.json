@@ -459,7 +459,18 @@
       "who": "Quem: {{who}}.",
       "notAsked": "Este destino não pede.",
       "more": "Ver todos ({{n}})",
-      "less": "Ver menos"
+      "less": "Ver menos",
+      "record": "Registrar o que já foi feito",
+      "cityContact": "Contato na prefeitura (pessoa ou secretaria)",
+      "receiver": "Quem recebe o recurso pelo grupo",
+      "undecided": "Ainda não definido",
+      "partner": "Outra organização",
+      "partnerName": "Nome da organização que recebe",
+      "permit": "Autorização ({{bodies}})",
+      "permitNone": "Sem pedido registrado",
+      "permitRequested": "Pedido feito",
+      "permitGiven": "Autorizado",
+      "upkeep": "Quem cuida depois de pronto"
     },
     "preportfolio": {
       "confirmResuggest": "Isso refaz a sugestão e desfaz o que foi movido à mão. Nomes e histórias passam para o grupo mais parecido. Continuar?",
@@ -496,6 +507,7 @@
       "pilot": "escala piloto: {{n}}",
       "pilotTitle": "Estimado no tamanho dito no Encontro 3 ({{names}}). A medição na visita técnica fecha o tamanho.",
       "noSolution": "sem solução",
+      "callLine": "“{{title}}”{{asked}} · fora da soma",
       "jointBadge": "Projeto conjunto",
       "jointBackground": "Propostas próprias (histórico, fora da soma):",
       "moveTo": "Mover para",
@@ -522,7 +534,7 @@
       "generatedAt": "Gerado em {{when}}",
       "regenerate": "Gerar de novo",
       "regenerateRun": "Gerar de novo com estas opções",
-      "changed": "{{n}} proposta(s) inicial(is) mudaram desde a geração: {{names}}.",
+      "changed": "{{n}} proposta(s) inicial(is), ou o projeto de edital ao lado delas, mudaram desde a geração: {{names}}.",
       "refresh": "Atualizar"
     },
     "w2": {

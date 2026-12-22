@@ -179,6 +179,25 @@ export function matchOrgName(typed: string, members: Array<{ id: string; orgName
   return best && !tie ? best.id : null;
 }
 
+/** A word as it sounds without its vowels: "Ksa" and "casa" are both "cs". */
+const skeleton = (w: string) => w.replace(/ph/g, 'f').replace(/[kq]/g, 'c').replace(/y/g, 'i').replace(/w/g, 'v').replace(/z/g, 's').replace(/[aeiou]/g, '').replace(/(.)\1+/g, '$1');
+
+/**
+ * The ONE organisation a typed name probably is, when `matchOrgName` will not
+ * say: every distinctive word of its name is there, written the same or
+ * sounding the same, and at least one is written the same. A suggestion for a
+ * person to confirm, never a match. Null when none fits, or more than one.
+ */
+export function suggestOrgName(typed: string, members: Array<{ id: string; orgName: string }>): string | null {
+  const t = tokens(typed, ORG_GENERIC);
+  const fits = members.filter(m => {
+    const mt = tokens(m.orgName, ORG_GENERIC);
+    if (mt.length < 2 || !mt.some(w => w.length >= 4 && t.includes(w))) return false;
+    return mt.every(w => t.includes(w) || (skeleton(w).length >= 2 && t.some(x => skeleton(x) === skeleton(w))));
+  });
+  return fits.length === 1 ? fits[0].id : null;
+}
+
 // ── reading the sheets ───────────────────────────────────────────────────────
 
 const HAS_HEAD = /\b(ja tem|tem|possui|ja possui|existente|has|already)\b/;

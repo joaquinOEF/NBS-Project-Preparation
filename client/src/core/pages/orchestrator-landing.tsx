@@ -80,6 +80,7 @@ import { SimulationStrip, useSimulations } from '@/core/components/orchestrator/
 import { JourneyCard, nextStepOf, type Actor, type JourneyCardData } from '@/core/components/orchestrator/JourneyCard';
 import { usePersistedFlag } from '@/core/hooks/usePersistedFlag';
 import { NetworkFiles } from '@/core/components/orchestrator/NetworkFiles';
+import { settleUrl, type LeftOut } from '@shared/call-context';
 import { SYNERGY_FOCUS, ALL_FOCUS, MAX_FOCUS_NOTE, type SynergyFocusId } from '@shared/synergy-focus';
 
 // ---------------------------------------------------------------------------
@@ -373,7 +374,7 @@ function CohortDoctorPanel({ coordinatorSlug, stats, variant = 'line' }: {
 function SynergyPanel({ cohortId, coordinatorSlug = null, excluded = 0 }: { cohortId: string | null; coordinatorSlug?: string | null; excluded?: number }) {
   const { t, i18n } = useTranslation();
   const isPt = i18n.language?.startsWith('pt');
-  const [state, setState] = useState<{ status: string; report: any; finishedAt?: string; stale?: boolean } | null>(null);
+  const [state, setState] = useState<{ status: string; report: any; finishedAt?: string; stale?: boolean; calls?: { changed: number; leftOut: Array<LeftOut & { reason: string }> } | null } | null>(null);
   const [busy, setBusy] = useState(false);
   // Which of the coordination's files the next report uses (NetworkFiles ticks).
   // null until that list has loaded: the server then uses every file.
@@ -397,6 +398,8 @@ function SynergyPanel({ cohortId, coordinatorSlug = null, excluded = 0 }: { coho
   }, [cohortId]);
 
   useEffect(() => { void load(); }, [load]);
+  // An answer given about a call's project, further down this page, changes what this report would read.
+  useEffect(() => { const on = () => void load(); window.addEventListener('call-files-changed', on); return () => window.removeEventListener('call-files-changed', on); }, [load]);
 
   // Poll only while a pass is actually running, and stop the moment it lands.
   useEffect(() => {
@@ -491,6 +494,23 @@ function SynergyPanel({ cohortId, coordinatorSlug = null, excluded = 0 }: { coho
                 {isPt
                   ? `${excluded === 1 ? '1 organização está' : `${excluded} organizações estão`} fora desta análise (marcadas na lista de organizações).`
                   : `${excluded === 1 ? '1 organisation is' : `${excluded} organisations are`} kept out of this analysis (marked in the organisations list).`}
+              </p>
+            )}
+
+            {/* The report is a photograph; the applications' answers move on. It never reruns by itself. */}
+            {report && !running && (state?.calls?.changed ?? 0) > 0 && (
+              <p className="mt-2 rounded-md bg-amber-100 px-2.5 py-1.5 text-[12.5px] text-amber-950 dark:bg-amber-900/50 dark:text-amber-50" data-testid="synergy-calls-changed">
+                {isPt
+                  ? `${state!.calls!.changed === 1 ? '1 projeto de edital mudou' : `${state!.calls!.changed} projetos de editais mudaram`} desde este relatório. Rode de novo para incluir.`
+                  : `${state!.calls!.changed === 1 ? '1 project from a call has' : `${state!.calls!.changed} projects from calls have`} changed since this report. Run it again to include them.`}
+              </p>
+            )}
+            {(state?.calls?.leftOut?.length ?? 0) > 0 && (
+              <p className="mt-2 text-[12px] text-muted-foreground" data-testid="synergy-calls-left-out">
+                {isPt ? 'Projetos de editais que ficam fora do relatório: ' : 'Projects from calls the report leaves out: '}
+                {state!.calls!.leftOut.map((x, i) => (
+                  <span key={x.callId + x.key}>{i > 0 && '; '}{x.orgName}, “{x.title}” ({x.reason}) <a href={settleUrl(x)} className="underline underline-offset-2">{isPt ? 'abrir' : 'open'}</a></span>
+                ))}.
               </p>
             )}
 

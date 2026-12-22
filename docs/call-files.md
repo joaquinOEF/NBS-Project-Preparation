@@ -1,8 +1,8 @@
 # Projects from a call's files
 
-**Status (Dec 2026):** the reading and the checking are built and run from a
-terminal. Routes, the coordinator screen and storage are NOT built yet. Start
-here if you are picking this up in a fresh session.
+**Status (15 Dec 2026):** built end to end: upload, reading, review,
+corrections, what the answers add up to, and what the later AI passes read from
+it. Start here if you are picking this up in a fresh session.
 
 ## Why
 
@@ -103,6 +103,7 @@ to an organisation's record, to `cohort.settings` or to the pre-portfolio.
 | `POST /:id/read` | Read again |
 | `GET /:id/review` | The screens, built now from the stored reading and the platform as it stands |
 | `PUT /:id/answers` | One answer: who, when, kept in the history even when changed later |
+| `PUT /:id/corrections` | A correction, a project the reading missed, or an organisation's answer |
 | `GET /:id/outcome` | What the answers add up to (`outcomeOf`, pure) |
 | `DELETE /:id` | The call, its files, its reading and every answer |
 
@@ -115,6 +116,11 @@ question on the list to ask. The platform's estimates and what was asked of the
 funder are two totals that are never added to each other: a part carrying both
 tags is inside both. Nature-based parts the files describe without a price are
 named and counted as parts, never estimated.
+
+**A near name is suggested, never matched.** When no organisation matches, the
+one whose name is the same or sounds the same word by word (`suggestOrgName`)
+is the first, pre-selected answer, with the shared neighbourhood as the reason.
+Nothing is lined up or counted until a coordinator confirms it.
 
 **A name answered once is not asked again.** "Who is this" answered with an
 organisation of the network is read back from every call of the network
@@ -133,12 +139,74 @@ layout by string rules, so everything after the model runs for real).
 `scripts/call-file-read.ts` runs the real passes over real files by hand and
 prints each pass's timings.
 
+## Correcting, adding, recording an answer
+
+Nothing a coordinator decides is final, and nothing left out is out of sight.
+
+- **"Tem algo errado"** opens the project's values on the same screen: change
+  the total, the place or a part's amount, take a part out, add one. Saving asks
+  for the corrected project to be confirmed.
+- **A project the reading missed** is added under the list, and marked.
+- **An organisation's answer** is written beside its question, with who and
+  when. The question leaves the list to ask; the answer is kept.
+
+All three go through `PUT /:id/corrections` into the call's `answers` (`fix:`,
+`add:`, `reply:` keys) and its history. The reading itself never changes:
+`projectsOf` puts the corrections on top of it on every read.
+
+**A newer version of a file.** An answer remembers the facts it was given about
+(`factsOf`: who, totals, nature-based amounts). Same facts, same answer. Other
+facts, or a correction that no longer finds its part (`lostFix`), and only that
+screen opens again. When a project comes back under another title, its answers
+follow it if the organisation has exactly one project before and after
+(`carryAnswers`).
+
+## What the AI reads
+
+One text, built by one function from the CONFIRMED projects
+(`shared/call-context.ts`), rebuilt on every use and stored nowhere.
+
+| Who reads it | How |
+|---|---|
+| Synergy report | Each project, and what they share already counted (same solution, no land document, sum per call). Printed as its own section |
+| Pre-portfolio text | In the facts of each joint project |
+| Links to the city's plans | In the facts of each organisation |
+| The coordinator's export folder | A section of `context.md` |
+
+Every other pass declines it by name in `shared/context-sources.ts`
+(`application`).
+
+- **Only confirmed projects.** What is left out is named on the report with the
+  reason and a link to the screen that settles it, never to the model.
+- **Always "segundo a candidatura ao …", always requested, never granted**, and
+  a range where the files disagree.
+- **The amounts requested are in every text** (decided 15 Dec 2026). The model
+  is asked; `missingAsk` adds the sentence for whoever it left out. Live, one
+  text in three had.
+- **`badCallClaim` refuses** a sentence that credits the wrong organisation,
+  turns the request into a grant, or states an amount nobody read. A rounded
+  figure passes ("R$ 812 mil"): an exact match dropped three good sentences.
+- **Land** is said by kind and whether a document was shown, never whose family
+  it belongs to.
+- **Nature-based money nobody named** ("pequenas intervenções… SbN") is not a
+  nature-based part (`isGenericLine`).
+
+⚠️ **Organisations see none of it** (decided 15 Dec 2026). `GET /api/cbo/:id`
+hands a session whole to the organisation's page, so plan links written with an
+application in view are kept in `cohort.settings.callPlanLinks`, not on the
+session; and `buildContextMarkdown` carries it only when the coordinator's
+export route passes `callNotes`.
+
+**Out of date.** A report keeps a mark per project (`callCross().marks`). When
+an answer changes, the panel says how many projects changed; nothing reruns by
+itself. On the board the same change shows in the existing "mudaram desde a
+geração" line.
+
+On the pre-portfolio, board and print, each confirmed project is a marked line
+under its organisation, outside the total.
+
 ## Not built yet
 
-- Projects from a call on the pre-portfolio board and in its print.
-- "Something is off" beyond the note: nobody is told, and the reading is not
-  corrected by it.
-- Closing a point once the organisation answered it.
 - Saying what each stated total covers before calling two of them a
   contradiction (a sheet's total and a workbook's may differ in scope).
 - A measured score against a hand reading, repeated. On the first real
@@ -146,8 +214,6 @@ prints each pass's timings.
   runs; the number of OTHER budget lines listed varied from 13 to 40, which is
   why nothing shown sums them (totals come from the files' stated totals).
 - Whether a smaller slice of the files per project reads as well.
-- A newer version of a file: it is read again and answers are kept by project
-  key, but nothing yet says which answered screens changed underneath.
 - A reading survives a restart only as "failed" (read again by hand).
 
 ⚠️ This repository is public. No real application, organisation or figure goes

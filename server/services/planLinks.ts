@@ -26,6 +26,7 @@ import { createHash } from 'node:crypto';
 import { createStructured, structuredProvider } from './structuredModel';
 import { withBudget } from './passBudget';
 import type { Prenote } from '@shared/e4-prenote';
+import { badCallClaim, noteLines, CALL_RULES_PT, type CallNote } from '@shared/call-context';
 import type { PlanLink, StoredPlanLinks } from '@shared/plan-links';
 import type { PlanDoc } from './planCorpus';
 import { searchCityDocs, cityPassageCount, type CityHit } from './cityDocs';
@@ -44,7 +45,7 @@ const Schema = z.object({
   })).default([]),
 });
 
-export function prenoteFacts(orgName: string, p: Prenote): string {
+export function prenoteFacts(orgName: string, p: Prenote, calls: CallNote[] = []): string {
   const L = [`ORGANIZAÇÃO: ${orgName}${p.place ? ` — ${p.place}` : ''}`];
   for (const s of p.sections) {
     // The budget, the indicators and the funding paths say nothing about where
@@ -53,6 +54,7 @@ export function prenoteFacts(orgName: string, p: Prenote): string {
     const text = s.lines.map(l => l.text.replace(/\*\*/g, '')).join(' ');
     if (text) L.push(`- ${s.title}: ${text}`);
   }
+  for (const n of calls) for (const l of noteLines(n)) L.push(`- ${l}`);
   return L.join('\n');
 }
 
@@ -67,6 +69,8 @@ Devolva até 4 conexões REAIS e específicas, as mais fortes. Para cada uma:
 - relation: "alinha" (o documento prevê ou pede algo que o projeto faz), "complementa" (o projeto cobre uma lacuna que o documento aponta ou deixa aberta, por exemplo a escala comunitária), ou "mesmo-territorio" (o documento atua no mesmo bairro ou bacia).
 - connection: UMA frase, em português do Brasil, terceira pessoa, dizendo concretamente como o projeto se conecta. Nunca "vocês".
 - passage: um trecho COPIADO LITERALMENTE do documento (até 300 caracteres), sem alterar nenhuma palavra, que sustenta a conexão. Pode estar em inglês se o documento estiver.
+
+${CALL_RULES_PT} Uma conexão que se apoia na candidatura diz isso na própria frase.
 
 Sem conexão forte, devolva menos — ou nenhuma. Não invente programas, valores ou datas.`;
 
@@ -127,7 +131,7 @@ async function anthropic(body: Record<string, unknown>): Promise<any> {
  * The pass with search: seeded passages, then the model's own searches, then
  * the links. Returns the raw links and every passage it was shown.
  */
-async function searchAndLink(orgName: string, prenote: Prenote, docs: PlanDoc[]): Promise<{ links: z.infer<typeof Schema>['links']; seen: PlanDoc[]; searches: string[] }> {
+async function searchAndLink(orgName: string, prenote: Prenote, docs: PlanDoc[], calls: CallNote[]): Promise<{ links: z.infer<typeof Schema>['links']; seen: PlanDoc[]; searches: string[] }> {
   const seen = new Map<string, CityHit>();
   const show = (hits: CityHit[]) => { const fresh = hits.filter(h => !seen.has(h.id)); for (const h of fresh) seen.set(h.id, h); return fresh; };
   const seeds = seedQueries(prenote);
@@ -135,7 +139,7 @@ async function searchAndLink(orgName: string, prenote: Prenote, docs: PlanDoc[])
   const corpus = docs.map(d => `<documento id="${d.id}" titulo="${d.title}"${d.owner ? ` responsavel="${d.owner}"` : ''} tipo="${d.kind}">\n${d.text.slice(0, PER_DOC)}\n</documento>`).join('\n\n');
   const answerTool = { name: 'conexoes_com_planos', description: 'Devolve as conexões neste formato exato.', input_schema: zodToJsonSchema(Schema) as Record<string, unknown> };
   const system = `${SYSTEM}\n\nAlém dos documentos curtos, você pode buscar nos documentos longos da cidade com \`buscar_documentos\` (até ${MAX_SEARCHES} buscas). Já há trechos de uma primeira busca abaixo. Um trecho de documento longo é citado pelo id do trecho (ex.: "p6-plac-poa-plano-final-v2-0@p90#1") como docId. Prefira citar o plano ou projeto em si (o PLAC, o Plano Diretor, o Regenera Dilúvio) a citar a planilha quando os dois disserem a mesma coisa. Responda SEMPRE chamando \`conexoes_com_planos\` ao terminar.`;
-  const messages: any[] = [{ role: 'user', content: `PRÉ-NOTA:\n${prenoteFacts(orgName, prenote)}\n\nDOCUMENTOS CURTOS:\n${corpus}\n\nTRECHOS DOS DOCUMENTOS LONGOS (busca inicial: ${seeds.map(q => `"${q}"`).join('; ')}):\n${hitBlock(seeded)}` }];
+  const messages: any[] = [{ role: 'user', content: `PRÉ-NOTA:\n${prenoteFacts(orgName, prenote, calls)}\n\nDOCUMENTOS CURTOS:\n${corpus}\n\nTRECHOS DOS DOCUMENTOS LONGOS (busca inicial: ${seeds.map(q => `"${q}"`).join('; ')}):\n${hitBlock(seeded)}` }];
   const searches: string[] = [];
   for (let turn = 0; turn <= MAX_SEARCHES; turn++) {
     const last = turn === MAX_SEARCHES;
@@ -191,7 +195,10 @@ export function verifyLinks(raw: z.infer<typeof Schema>['links'], docs: PlanDoc[
   return { kept: kept.slice(0, 4), dropped };
 }
 
-export async function readPlanLinks(orgName: string, prenote: Prenote, docs: PlanDoc[], key: string): Promise<StoredPlanLinks | null> {
+export async function readPlanLinks(orgName: string, prenote: Prenote, docs: PlanDoc[], key: string, calls: CallNote[] = []): Promise<StoredPlanLinks | null> {
+  const facts = prenoteFacts(orgName, prenote, calls);
+  // A sentence that turns what was asked for into something granted does not stand, whatever the document says.
+  const standing = (links: PlanLink[], dropped: string[]) => links.filter(l => { const bad = calls.length ? badCallClaim(l.connection, { notes: calls, leftOut: [] }, [], { amountsChecked: true }) : null; if (bad) dropped.push(`candidatura (${bad}): ${l.connection}`); return !bad; });
   if (!prenote.solution || docs.length === 0) return null;
   // PREPORTFOLIO_LIVE=1 lets a fake-model test server call the real model for
   // these two passes only — how the pre-portfolio film is made.
@@ -206,9 +213,10 @@ export async function readPlanLinks(orgName: string, prenote: Prenote, docs: Pla
   if (cityPassageCount() > 0 && process.env.ANTHROPIC_API_KEY) {
     const started = Date.now();
     try {
-      const out = await withBudget('planLinks', searchAndLink(orgName, prenote, docs));
+      const out = await withBudget('planLinks', searchAndLink(orgName, prenote, docs, calls));
       if (!out) return null;
-      const { kept, dropped } = verifyLinks(out.links, [...docs, ...out.seen], prenoteFacts(orgName, prenote));
+      const { kept: found, dropped } = verifyLinks(out.links, [...docs, ...out.seen], facts);
+      const kept = standing(found, dropped);
       console.log(`[plan-links] ${orgName}: ${kept.length} conexão(ões) · ${Date.now() - started}ms · ${PLAN_LINKS_MODEL} · ${out.seen.length} trechos vistos · buscas: ${out.searches.map(q => `"${q}"`).join(', ') || 'só a inicial'}${dropped.length ? ` · recusadas: ${dropped.join(' | ')}` : ''}`);
       return { key, links: kept, at: new Date().toISOString(), model: PLAN_LINKS_MODEL };
     } catch (err) {
@@ -222,12 +230,13 @@ export async function readPlanLinks(orgName: string, prenote: Prenote, docs: Pla
     const raw = await withBudget('planLinks', createStructured({
       input: [
         { role: 'system', content: SYSTEM },
-        { role: 'user', content: `PRÉ-NOTA:\n${prenoteFacts(orgName, prenote)}\n\nDOCUMENTOS:\n${corpus}` },
+        { role: 'user', content: `PRÉ-NOTA:\n${facts}\n\nDOCUMENTOS:\n${corpus}` },
       ],
       config: { model: PLAN_LINKS_MODEL, maxCompletionTokens: 4000 },
     }, Schema, 'conexoes_com_planos'));
     if (!raw) return null;
-    const { kept, dropped } = verifyLinks(raw.links ?? [], docs, prenoteFacts(orgName, prenote));
+    const { kept: found, dropped } = verifyLinks(raw.links ?? [], docs, facts);
+    const kept = standing(found, dropped);
     console.log(`[plan-links] ${orgName}: ${kept.length} conexão(ões) · ${Date.now() - started}ms · ${PLAN_LINKS_MODEL}${dropped.length ? ` · recusadas: ${dropped.join(' | ')}` : ''}`);
     return { key, links: kept, at: new Date().toISOString(), model: PLAN_LINKS_MODEL };
   } catch (err) {

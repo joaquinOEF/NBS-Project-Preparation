@@ -20,6 +20,7 @@
 // This file is layers 1 and 2 and the suggestion. No model in it.
 // ============================================================================
 
+import type { CallLine } from './call-context';
 import { summariseTracts, combinedCensusLine, relevanceFor, type CensusAround, type WeightedTract } from './census';
 import { getSolution } from './nbs-catalog';
 import { familiesOfWorries, type HazardKey } from './site-knowledge';
@@ -90,6 +91,8 @@ export interface PortfolioOrg {
   outside?: Array<'obra' | 'estudos' | 'manutencao'>;
   /** Where its pre-note meets the city's plans — set by the server, current readings only. */
   planLinks?: PlanLink[];
+  /** What funding applications ask for it, confirmed by the coordination (shared/call-context.ts): shown marked, never in the total. */
+  calls?: CallLine[];
   /** A reading is missing or out of date and is being redone. */
   planLinksPending?: boolean;
   /**

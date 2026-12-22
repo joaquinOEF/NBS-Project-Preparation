@@ -325,7 +325,11 @@ written to an organisation's record, and removing the call removes all of it.
 An unmatched name is asked, never guessed, and remembered for the next call.
 ⚠️ New table `cohort_call_files` — `db:push` before deploy. ⚠️ Public repo:
 tests use an invented call; `CBO_FAKE_MODEL=1` reads one plain layout by
-string rules. Not on the pre-portfolio board yet.
+string rules. Confirmed projects reach the synergy report, the pre-portfolio,
+the plan links and the coordinator's export through ONE text
+(`shared/call-context.ts`), as "segundo a candidatura", requested and never
+granted. ⚠️ Organisations see none of it: never put it on a `cbo_state` or in
+`buildContextMarkdown` by default.
 
 ### The organisation's profile — `docs/org-profile.md`
 "Perfil (PDF)" in the org drawer and "Todos os perfis (PDF)" above the roster:
@@ -336,7 +340,7 @@ do. ⚠️ `…/member/:id/profile` is the drawer's JSON — the page is `…/pr
 Test copies of real records: `docs/test-orgs.md`.
 
 ### ⚠️ Use everything they gave us — `docs/context-first.md`
-Every model-facing pass declares what it does with all twelve context sources —
+Every model-facing pass declares what it does with every context source —
 fields, their own words, the transcript, document summaries and full text, the
 photographs, the map, the fichas, the evidence base, the knowledge slice, the
 cohort, and what earlier passes produced. **Declining a source is legitimate;

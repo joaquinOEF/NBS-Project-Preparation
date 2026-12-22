@@ -6,6 +6,7 @@
 // table, the groupings with their reasoning, transversal roles, pooling, and a
 // gaps section that comes before any conclusion about the network's shape.
 
+import { PENDING_PT, settleUrl, type CallCross } from '@shared/call-context';
 import { interestOf } from '@shared/w3-synergies';
 import { worryWords, solutionWords, familiaWords } from './synergyReport';
 import type { SynergyReport } from './synergyReport';
@@ -147,6 +148,23 @@ function outsideHtml(c: OutsideCross, show: (id: SynergyFocusId) => boolean): st
   ${any ? matching : ''}`;
 }
 
+/** The confirmed projects of the calls' files: counted by shared/call-context.ts, printed as counted. */
+function callsHtml(c: CallCross, name: (id: string) => string): string {
+  const who = (ids: string[]) => esc(ids.map(name).join(', '));
+  return `<h2>O que as candidaturas acrescentam</h2>
+  <p class="hyp">Projetos enviados a editais, lidos pela plataforma e conferidos pela coordenação. Os valores são <strong>pedidos, ainda não aprovados</strong>, e não se somam às estimativas da plataforma.</p>
+  ${c.rows.length ? `<table>
+    <tr><th>Organização</th><th>Projeto na candidatura</th><th>Baseado na natureza</th><th>Valor pedido</th><th>Terreno</th></tr>
+    ${c.rows.map(x => `<tr><td><strong>${esc(x.orgName)}</strong></td>
+      <td>${esc(x.title)}<br><span class="muted">${esc(x.label)}${x.corrected ? ' · corrigido pela coordenação' : ''}</span></td>
+      <td>${[x.shared ? `${esc(x.shared)} <span class="muted">(também na plataforma)</span>` : '', ...x.nature.map(esc)].filter(Boolean).join('<br>') || '<span class="muted">nenhuma parte</span>'}</td>
+      <td>${esc(x.asked ?? '—')}</td><td>${esc(x.land ?? '—')}</td></tr>`).join('')}
+  </table>` : ''}
+  ${c.bySolution.some(s => s.memberIds.length > 1) ? `<h3>A mesma solução em mais de uma candidatura</h3><ul>${c.bySolution.filter(s => s.memberIds.length > 1).map(s => `<li><strong>${esc(s.name)}</strong> — ${who(s.memberIds)}</li>`).join('')}</ul>` : ''}
+  ${c.noLandDocument.length ? `<h3>Sem documento de uso do terreno apresentado</h3><p>${who(c.noLandDocument)}</p>` : ''}
+  ${c.leftOut.length ? `<h3>Fora deste relatório</h3><ul>${c.leftOut.map(x => `<li>${esc(x.orgName)}: “${esc(x.title)}” (${esc(x.label)}) <span class="muted">— ${esc(PENDING_PT[x.why])}</span> <a class="noprint" href="${esc(settleUrl(x))}">abrir a tela</a></li>`).join('')}</ul><p class="muted">A coordenação pode rever qualquer um deles em Projetos, a qualquer momento, e rodar o relatório de novo.</p>` : ''}`;
+}
+
 // ── What each programme line has, and what it still needs ─────────────────────
 // docs/portfolio-assessment.md. A word beside every colour, so the page reads
 // in black and white. While the rules await review the section is on screen for
@@ -164,7 +182,7 @@ function assessmentHtml(r: SynergyReport, orgs: PortfolioOrg[]): string {
   <p class="hyp">Calculado dos registros de hoje (${esc(today)}), que podem ser mais novos que o relatório. Descreve o que está registrado em cada projeto, não a organização.</p>
   <div class="evw"><table class="evt">
     <thead><tr><th></th>${read.map(x => `<th>${esc(x.l.namePt)}<small>${esc(x.a.orgNames.join(', '))}</small></th>`).join('')}</tr></thead>
-    <tbody>${read[0].a.criteria.map((c, i) => `<tr><th>${esc(c.label)}</th>${read.map(x => { const k = x.a.criteria[i]; return `<td>${dot(k.state)}${esc(k.headline)}</td>`; }).join('')}</tr>`).join('')}</tbody>
+    <tbody>${read[0].a.criteria.map((c, i) => `<tr><th>${esc(c.label)}</th>${read.map(x => { const k = x.a.criteria[i]; return `<td>${dot(k.state)}${esc(k.headline)}${k.withCalls.map(w => `<br><span class="muted">${esc(w)}</span>`).join('')}</td>`; }).join('')}</tr>`).join('')}</tbody>
   </table></div>
   ${read.map(x => `<div class="grp">
     <h3>${esc(x.l.namePt)}: próximos passos</h3>
@@ -358,6 +376,7 @@ export function renderSynergyHtml(r: SynergyReport, cohortName = 'a Rede', asses
   <ul>${r.narrative.questionsForTheRoomPt.map(q => `<li>${esc(q)}</li>`).join('')}</ul>` : ''}
 
   ${r.outside ? outsideHtml(r.outside, show) : ''}
+  ${r.calls ? callsHtml(r.calls, name) : ''}
 
   <h2>Lacunas e cuidados com os dados</h2>
   <div class="gaps"><ul>${a.gapsPt.map(g => `<li>${esc(g)}</li>`).join('')}</ul></div>

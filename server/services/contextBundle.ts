@@ -60,6 +60,8 @@ export interface BundleInput {
   messages: CboChatMessage[];
   docs: BundleDoc[];
   generatedAt: string;
+  /** The coordinator's export only: confirmed projects of funding applications (shared/call-context.ts). Never set by a pass the organisation reads. */
+  callNotes?: string[];
 }
 
 const FAMILIA_LABEL = new Map<string, string>(NBS_FAMILIAS.map(f => [f.id as string, f.pt.label]));
@@ -302,6 +304,8 @@ export function buildContextMarkdown(input: BundleInput): string {
       L.push('');
     }
   }
+
+  if (input.callNotes?.length) L.push('## Nos projetos de editais (informação da coordenação)', '', ...input.callNotes.map(l => `- ${l}`), '');
 
   L.push('## Arquivos enviados', '');
   if (!docs.length) L.push('_Nenhum arquivo._', '');
