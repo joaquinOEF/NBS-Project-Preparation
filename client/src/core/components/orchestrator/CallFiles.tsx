@@ -44,6 +44,8 @@ interface Step {
   contradictions?: Review['contradictions'];
 }
 
+/** "1 projeto", "2 projetos": a sentence, not a form. */
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const brl = (n: number) => `R$ ${Math.round(n).toLocaleString('pt-BR')}`;
 const tagBase = 'inline-block whitespace-nowrap rounded-full px-2 py-px text-[11px] font-semibold';
 const OnPlatform = () => <span className={`${tagBase} bg-sky-100 text-sky-950 dark:bg-sky-900 dark:text-sky-50`} data-testid="tag-platform">já na plataforma</span>;
@@ -191,6 +193,8 @@ function ReviewDialog({ slug, callId, startAt, onClose, onChanged }: { slug: str
   const [choice, setChoice] = useState(''); const [note, setNote] = useState(''); const [memberId, setMemberId] = useState('');
   const [kept, setKept] = useState<Set<number>>(new Set());
   const opened = useRef(false);
+  /** The screen (and its stored answer) the buttons were last set from. */
+  const shownFor = useRef('');
   const [saving, setSaving] = useState(false); const [error, setError] = useState(false);
 
   const load = useCallback(async () => {
@@ -199,14 +203,14 @@ function ReviewDialog({ slug, callId, startAt, onClose, onChanged }: { slug: str
     if (!r.ok) { setError(true); return null; }
     const d: Review = await r.json(); setData(d); return d;
   }, [slug, callId]);
-  useEffect(() => { setData(null); setAt(0); setError(false); opened.current = false; void load(); }, [load]);
+  useEffect(() => { setData(null); setAt(0); setError(false); opened.current = false; shownFor.current = ''; void load(); }, [load]);
 
   const steps: Step[] = useMemo(() => {
     if (!data) return [];
     const label = data.call.label; const out: Step[] = [];
     if (data.contradictions.length) out.push({
       key: '__file__', title: 'Primeiro, sobre a candidatura em si',
-      summary: `Os arquivos dão valores diferentes para a mesma coisa em ${data.contradictions.length} lugar(es). A plataforma não entra aqui.`,
+      summary: `Os arquivos dão valores diferentes para a mesma coisa em ${count(data.contradictions.length, 'lugar', 'lugares')}. A plataforma não entra aqui.`,
       question: 'Até quem escreveu a candidatura resolver, qual valor a plataforma mostra?',
       options: [
         { id: 'range', label: 'Os dois, como faixa', then: 'Nada é escolhido. A faixa aparece onde o valor aparecer.', suggested: true },
@@ -237,9 +241,14 @@ function ReviewDialog({ slug, callId, startAt, onClose, onChanged }: { slug: str
 
   const step = steps[at];
   // Each screen opens on what was answered before, else on the suggestion — which is shown, not saved, until "Próximo".
+  // Only when the screen or its stored answer changes: a second load of the same data (opening from a link, a
+  // refresh) must not undo a choice the coordinator has just made and not yet saved.
   useEffect(() => {
     if (!step || !data) return;
     const prev = data.answers[step.key];
+    const stamp = `${step.key}|${JSON.stringify(prev ?? null)}`;
+    if (shownFor.current === stamp) return;
+    shownFor.current = stamp;
     // The suggested organisation is stored as what it is, "a member of the network": shown back on its own button.
     const named = prev?.choice === 'member' ? step.options.find(o => o.memberId && o.memberId === prev.memberId) : undefined;
     setChoice(named?.id ?? prev?.choice ?? step.options.find(o => o.suggested)?.id ?? '');
@@ -332,7 +341,7 @@ function ReviewDialog({ slug, callId, startAt, onClose, onChanged }: { slug: str
               </div>
             )}
             {step.screen && step.screen.lined.project.dropped.length > 0 && (
-              <p className="mt-2 text-[11.5px] text-muted-foreground">{step.screen.lined.project.dropped.length} valor(es) lidos não foram encontrados nos arquivos e ficaram de fora.</p>
+              <p className="mt-2 text-[11.5px] text-muted-foreground">{step.screen.lined.project.dropped.length === 1 ? '1 valor lido não foi encontrado nos arquivos e ficou de fora.' : `${step.screen.lined.project.dropped.length} valores lidos não foram encontrados nos arquivos e ficaram de fora.`}</p>
             )}
             <div className="mt-4 flex items-center justify-between">
               <button onClick={() => setAt(a => Math.max(0, a - 1))} disabled={at === 0} className="text-[12.5px] text-muted-foreground underline-offset-2 hover:underline disabled:opacity-40">Voltar</button>
@@ -460,7 +469,7 @@ function OutcomeView({ slug, callId, stamp, onOpen, onChanged }: { slug: string;
                 <td className="py-1.5 pr-2 text-right tabular-nums">{range(r.platform)}</td>
                 <td className="py-1.5 pr-2 text-right tabular-nums">{range(r.asked)}</td>
                 <td className="py-1.5 pr-2 text-right tabular-nums">{r.natureBased != null ? brl(r.natureBased) : '—'}
-                  {r.natureBasedUnpriced.length > 0 && <div className="text-[11px] text-muted-foreground" title={r.natureBasedUnpriced.join(' · ')}>+ {r.natureBasedUnpriced.length} parte(s) sem valor próprio</div>}</td>
+                  {r.natureBasedUnpriced.length > 0 && <div className="text-[11px] text-muted-foreground" title={r.natureBasedUnpriced.join(' · ')}>+ {count(r.natureBasedUnpriced.length, 'parte sem valor próprio', 'partes sem valor próprio')}</div>}</td>
                 <td className={`py-1.5 ${STATE[r.state].cls}`}>{STATE[r.state].text}
                   {r.pending && <div className="text-[11.5px] text-muted-foreground" data-testid="call-pending" data-why={r.pending.why}>{data.reasons[r.pending.why]}</div>}
                   {r.projectKey && !added(r.projectKey) && <button onClick={() => onOpen(r.pending?.key ?? r.projectKey!)} className="block text-[11.5px] text-foreground underline underline-offset-2" data-testid="call-row-open">{r.pending && r.pending.why !== 'left-out' && r.pending.why !== 'outside' ? 'resolver' : 'rever'}</button>}
@@ -469,8 +478,8 @@ function OutcomeView({ slug, callId, stamp, onOpen, onChanged }: { slug: string;
             )))}
             <tr className="font-semibold" data-testid="call-outcome-totals">
               <td className="py-1.5 pr-2">Conferidos</td>
-              <td className="py-1.5 pr-2 text-right tabular-nums">{range(o.totals.platform)}<div className="text-[11px] font-normal text-muted-foreground">{o.totals.platform.n} projeto(s)</div></td>
-              <td className="py-1.5 pr-2 text-right tabular-nums">{range(o.totals.asked)}<div className="text-[11px] font-normal text-muted-foreground">{o.totals.asked.n} projeto(s)</div></td>
+              <td className="py-1.5 pr-2 text-right tabular-nums">{range(o.totals.platform)}<div className="text-[11px] font-normal text-muted-foreground">{count(o.totals.platform.n, 'projeto', 'projetos')}</div></td>
+              <td className="py-1.5 pr-2 text-right tabular-nums">{range(o.totals.asked)}<div className="text-[11px] font-normal text-muted-foreground">{count(o.totals.asked.n, 'projeto', 'projetos')}</div></td>
               <td className="py-1.5 pr-2 text-right tabular-nums">{o.totals.asked.n ? brl(o.totals.natureBased) : '—'}</td>
               <td />
             </tr>
@@ -585,8 +594,8 @@ export function CallFiles({ slug }: { slug: string }) {
               <FromCall label={c.label} />
               {c.status === 'reading' && <span className="inline-flex items-center gap-1.5 text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" />lendo os arquivos{c.progress?.total ? ` · projeto ${Math.min(c.progress.done + 1, c.progress.total)} de ${c.progress.total}` : '…'} (leva de 2 a 3 minutos)</span>}
               {c.status === 'failed' && <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-300"><AlertTriangle className="h-3.5 w-3.5" />a leitura não terminou{c.error ? `: ${c.error}` : ''}</span>}
-              {c.status === 'ready' && <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300"><Check className="h-3.5 w-3.5" />{c.projects} projeto(s) lido(s){c.seconds ? ` em ${c.seconds} s` : ''}</span>}
-              {c.status === 'ready' && <span className="text-muted-foreground">· {c.answered} tela(s) respondida(s)</span>}
+              {c.status === 'ready' && <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300"><Check className="h-3.5 w-3.5" />{count(c.projects, 'projeto lido', 'projetos lidos')}{c.seconds ? ` em ${c.seconds} s` : ''}</span>}
+              {c.status === 'ready' && <span className="text-muted-foreground">· {count(c.answered, 'tela respondida', 'telas respondidas')}</span>}
               <span className="ml-auto flex items-center gap-2">
                 {c.status === 'ready' && <Button size="sm" onClick={() => { setStartAt(null); setReview(c.id); }} data-testid="call-review-open">{c.answered ? 'Rever' : 'Conferir'}</Button>}
                 {c.status !== 'reading' && <button onClick={() => void reread(c)} title="Ler de novo" aria-label="Ler de novo" className="text-muted-foreground hover:text-foreground" data-testid="call-reread"><RotateCw className="h-3.5 w-3.5" /></button>}
@@ -598,7 +607,7 @@ export function CallFiles({ slug }: { slug: string }) {
               {c.status !== 'reading' && <button onClick={() => pick(c.id)} className="underline underline-offset-2 hover:text-foreground" data-testid="call-add-file">adicionar ou trocar arquivo</button>}
             </div>
             {c.status === 'ready' && c.answered > 0 && <OutcomeView slug={slug} callId={c.id} stamp={`${c.revision}${c.readAt}`} onOpen={k => { setStartAt(k); setReview(c.id); }} onChanged={changed} />}
-            {c.missed.length > 0 && <p className="mt-1 text-[12px] text-amber-700 dark:text-amber-300">Não lido(s): {c.missed.join(' · ')}</p>}
+            {c.missed.length > 0 && <p className="mt-1 text-[12px] text-amber-700 dark:text-amber-300">Sem leitura: {c.missed.join(' · ')}</p>}
           </li>
         ))}
       </ul>

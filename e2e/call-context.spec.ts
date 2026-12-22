@@ -102,6 +102,9 @@ test.describe('what a call adds, as later passes read it', () => {
     expect(badCallClaim('Segundo a candidatura ao Fundo Teste, a Associação Aurora pediu R$ 750.000.', c, orgs)).toContain('750000');
     expect(badCallClaim('A candidatura ao Fundo Teste teve R$ 800.000 aprovados.', c, orgs)).toContain('aprovado');
     expect(badCallClaim('A candidatura ao Fundo Teste pede R$ 800.000, ainda não aprovados.', c, orgs)).toBeNull();
+    // Seen live: a model saying exactly what the rule asks lost the whole sentence.
+    expect(badCallClaim('Segundo a candidatura ao Fundo Teste, a Associação Aurora pediu R$ 800.000 — nenhum dos valores foi aprovado ou garantido.', c, orgs)).toBeNull();
+    expect(badCallClaim('Segundo a candidatura ao Fundo Teste, a Associação Aurora pediu R$ 800.000, que nunca foi garantido.', c, orgs)).toBeNull();
     // A sentence that does not cite an application is not this check's business.
     expect(badCallClaim('O Coletivo Beira-Rio quer jardins de chuva.', c, orgs)).toBeNull();
   });
