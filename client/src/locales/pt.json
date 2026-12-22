@@ -534,7 +534,9 @@
       "generatedAt": "Gerado em {{when}}",
       "regenerate": "Gerar de novo",
       "regenerateRun": "Gerar de novo com estas opções",
-      "changed": "{{n}} proposta(s) inicial(is), ou o projeto de edital ao lado delas, mudaram desde a geração: {{names}}.",
+      "changed": "{{count}} propostas iniciais, ou o projeto de edital ao lado delas, mudaram desde a geração: {{names}}.",
+      "changed_one": "1 proposta inicial, ou o projeto de edital ao lado dela, mudou desde a geração: {{names}}.",
+      "changed_other": "{{count}} propostas iniciais, ou o projeto de edital ao lado delas, mudaram desde a geração: {{names}}.",
       "refresh": "Atualizar"
     },
     "w2": {
