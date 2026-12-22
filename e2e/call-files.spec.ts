@@ -32,6 +32,41 @@ Associação Aurora | 900000
 const upload = (name: string, text: string) => ({ name, mimeType: 'text/plain', buffer: Buffer.from(text) });
 
 test.describe("a call's files — from upload to what the answers add up to", () => {
+  test('a late reply from another network never empties the list of the one that is open', async ({ page }) => {
+    const api = new TestApi(page.request);
+    test.skip(!(await api.ping()).fakeModel, 'needs the fake model');
+    const tag = randomUUID().slice(0, 6);
+    const cohort = (await api.createCohort(`Late calls ${tag}`)).cohort;
+    await api.inviteMember(cohort.id, { orgName: 'Associação Aurora', neighborhood: 'Centro', withSession: true });
+    await api.createCoordinator({ email: `late-calls-${tag}@e2e.test`, password: 'pw-123456' }); // no cohort = admin
+    const slug = cohort.coordinatorSlug;
+    const base = `/api/cohort/${slug}/call-files`;
+    const callId = (await (await page.request.post(base, { multipart: { label: 'Fundo Tarde', files: upload('candidatura.txt', SHEET) } })).json()).call.id;
+    await expect.poll(async () => (await (await page.request.get(base)).json()).calls.find((c: any) => c.id === callId)?.status, { timeout: 30_000 }).toBe('ready');
+
+    // An admin's page opens on the default network, then moves to the one in the
+    // link. Hold every reply that is not for this one until its list is shown.
+    let release!: () => void;
+    const shown = new Promise<void>(r => { release = r; });
+    let held = 0, delivered = 0;
+    await page.route(/\/api\/cohort\/[^/]+\/call-files$/, async route => {
+      if (route.request().url().includes(`/${slug}/`)) return route.continue();
+      held++;
+      const response = await route.fetch();
+      await shown;
+      await route.fulfill({ response }).catch(() => {});
+      delivered++;
+    });
+    await page.goto(`/orchestrator?cohort=${slug}&view=projects`);
+    const list = page.getByTestId('call-files');
+    await expect(list).toContainText('Fundo Tarde', { timeout: 30_000 });
+    expect(held, 'the page asked for another network first').toBeGreaterThan(0);
+    release();
+    await expect.poll(() => delivered).toBe(held);
+    await page.waitForTimeout(500);
+    await expect(list).toContainText('Fundo Tarde');
+  });
+
   test('read, reviewed one screen per project, summed only when confirmed, and undone by removing the call', async ({ page, request }) => {
     const api = new TestApi(page.request);
     test.skip(!(await api.ping()).fakeModel, 'needs the fake model');
