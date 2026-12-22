@@ -173,7 +173,7 @@ export function crossLines(ctx: CallContext, nameOf: (memberId: string) => strin
   L.push('## O que as candidaturas têm em comum (já contado)');
   for (const s of x.bySolution) L.push(`- ${s.name}: ${s.memberIds.map(nameOf).join(', ')}`);
   if (x.noLandDocument.length) L.push(`- Sem documento de uso do terreno apresentado: ${x.noLandDocument.map(nameOf).join(', ')}`);
-  for (const c of x.calls) if (c.asked) L.push(`- Soma pedida ao ${c.label}, ainda não aprovada: ${askedText(c.asked)}, em ${c.projects} projeto(s)`);
+  for (const c of x.calls) if (c.asked) L.push(`- Soma pedida ao ${c.label}, ainda não aprovada: ${askedText(c.asked)}, em ${c.projects} ${c.projects === 1 ? 'projeto' : 'projetos'}`);
   return L;
 }
 
@@ -183,7 +183,8 @@ export const CALL_RULES_PT = `Informações marcadas "segundo a candidatura ao �
 const sameAmount = (known: number, written: number) => Math.abs(known - written) <= Math.max(1, known * 0.01);
 const CITES = /candidatura|\bpedid[oa]s?\b[^.]{0,20}\bao\b/i;
 const GRANTED = /\b(aprovad[oa]s?|concedid[oa]s?|garantid[oa]s?|contemplad[oa]s?)\b/i;
-const NOT_YET = /(não|nao|nem|sem|ainda|se |caso|quando|pendente)[^.]{0,40}\b(aprovad|concedid|garantid|contemplad)/i;
+// A negation before the word keeps the sentence: "nenhum dos dois valores foi aprovado" is what we ask for.
+const NOT_YET = /(não|nao|nem|nenhum|nenhuma|nunca|jamais|sem|ainda|se |caso|quando|pendente)[^.]{0,40}\b(aprovad|concedid|garantid|contemplad)/i;
 
 /**
  * Why a sentence that cites an application cannot stand, or null: it gives an
