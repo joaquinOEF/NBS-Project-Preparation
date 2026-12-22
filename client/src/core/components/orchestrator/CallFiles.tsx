@@ -334,9 +334,14 @@ export function CallFiles({ slug }: { slug: string }) {
   const [review, setReview] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null); const target = useRef<string | null>(null);
 
+  // A reply for a network this list no longer shows is dropped: an admin's page
+  // opens on the default network first, and its reply can arrive last.
+  const shownSlug = useRef(slug); shownSlug.current = slug;
   const load = useCallback(async () => {
     const r = await fetch(`/api/cohort/${slug}/call-files`, { credentials: 'include' });
-    if (r.ok) setCalls((await r.json()).calls);
+    if (!r.ok) return;
+    const j = await r.json();
+    if (shownSlug.current === slug) setCalls(j.calls);
   }, [slug]);
   useEffect(() => { void load(); }, [load]);
   // A reading takes two to three minutes: the list follows it.

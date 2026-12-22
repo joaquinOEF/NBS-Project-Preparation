@@ -51,8 +51,9 @@ export function ProjectsView({
       {/* One board per network: an admin's page starts on the default one, and its
           late reply must never land on the board of the network they opened. */}
       {cohortSlug && <PreportfolioBoard key={cohortSlug} cohortSlug={cohortSlug} onConfirmed={onRefresh} />}
-      {/* The second input of the portfolio: projects read from a funding call's files (docs/call-files.md). */}
-      {cohortSlug && <CallFiles slug={cohortSlug} />}
+      {/* The second input of the portfolio: projects read from a funding call's files (docs/call-files.md).
+          Keyed by network for the same reason as the board above. */}
+      {cohortSlug && <CallFiles key={cohortSlug} slug={cohortSlug} />}
       {/* Below the board: the projects it CREATED (and any made by hand). The
           board is where projects are formed — the suggestion, the synergy
           report's lines and the hand moves all live there now. */}
