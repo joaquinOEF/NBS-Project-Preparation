@@ -10,28 +10,37 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Check, FileText, Loader2, Paperclip, RotateCw, Trash2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/core/components/ui/dialog';
 import { Button } from '@/core/components/ui/button';
-import { isNatureBased, type Contradiction, type Outcome, type OutcomeRow, type ReviewScreen, type Source } from '@shared/call-projects';
+import { isGenericLine, isNatureBased, type Contradiction, type Outcome, type OutcomeRow, type AddedProject, type Pending, type Reply, type ReviewScreen, type Source } from '@shared/call-projects';
 import type { CallAnswer } from '@shared/cohort-schema';
 
 interface CallView {
   id: string; label: string; status: 'reading' | 'ready' | 'failed'; error: string | null;
   progress: { done: number; total: number } | null;
   files: Array<{ id: string; filename: string }>;
-  projects: number; missed: string[]; answered: number; seconds: number | null;
+  projects: number; missed: string[]; answered: number; seconds: number | null; revision: string; readAt: string | null;
+}
+/** A project's screen, with what a coordinator already corrected and what the files themselves say. */
+type Screen = ReviewScreen & {
+  fix?: CallAnswer | null; changed?: boolean; replies?: Reply[];
+  parts?: Array<{ key: string; name: string; amount: number | null }>; totals?: number[]; place?: string | null;
+};
+interface OutcomeData {
+  label: string; outcome: Outcome; reasons: Record<Pending, string>; members: Array<{ id: string; orgName: string }>;
+  added: Array<{ key: string; project: AddedProject; by: string; at: string }>;
 }
 interface Review {
   call: CallView;
   contradictions: Array<Contradiction & { project: string; organisation: string }>;
-  screens: ReviewScreen[];
+  screens: Screen[];
   notMentioned: Array<{ memberId: string; orgName: string; solutionLabel: string | null }>;
   members: Array<{ id: string; orgName: string }>;
   answers: Record<string, CallAnswer>;
 }
 interface Step {
   key: string; title: string; summary: string; question: string;
-  options: Array<{ id: string; label: string; then: string; suggested?: boolean }>;
+  options: ReviewScreen['options'];
   ask: Array<{ point: string; source: Source | null }>;
-  screen?: ReviewScreen;
+  screen?: Screen;
   contradictions?: Review['contradictions'];
 }
 
@@ -56,7 +65,9 @@ function ProjectBody({ s, label }: { s: ReviewScreen; label: string }) {
   const l = s.lined, p = l.project, pl = l.platform;
   const lines = p.items.filter(i => !i.group && i !== l.overlap && i.name !== l.overlap?.name);
   const names = (xs: typeof lines) => xs.slice(0, 6).map(i => `${i.name}${i.amount != null ? ` (${brl(i.amount)})` : ''}`).join(', ') + (xs.length > 6 ? ` e mais ${xs.length - 6}` : '');
-  const nb = lines.filter(i => isNatureBased(i.kind)), other = lines.filter(i => !isNatureBased(i.kind));
+  // The same rule the totals use: money for works nobody named is not a nature-based part.
+  const natural = (i: (typeof lines)[number]) => isNatureBased(i.kind) && !isGenericLine(i);
+  const nb = lines.filter(natural), other = lines.filter(i => !natural(i));
   const total = Array.from(new Set(p.totals.map(t => brl(t.amount)))).join(' ou ') || 'sem total lido';
   const adds = (
     <div className="mt-2 border-t border-dashed pt-2 text-[12.5px]">
@@ -84,6 +95,10 @@ function ProjectBody({ s, label }: { s: ReviewScreen; label: string }) {
   );
   return (
     <div className="space-y-1.5">
+      {!pl && l.likely && (
+        <div className={box}><div className="mb-1 text-[14px] font-semibold">{l.likely.orgName}</div>
+          <OnPlatform /> <span className="text-muted-foreground">{[l.likely.sameArea, l.likely.solutionLabel].filter(Boolean).join(' · ') || 'ainda sem proposta'}</span></div>
+      )}
       {pl && (
         <div className={box}><div className="mb-1 text-[14px] font-semibold">{pl.solutionLabel ?? pl.orgName}</div>
           <OnPlatform /> <span className="text-muted-foreground">{pl.solutionLabel ? pl.orgName : 'ainda sem proposta'}</span></div>
@@ -96,11 +111,86 @@ function ProjectBody({ s, label }: { s: ReviewScreen; label: string }) {
   );
 }
 
-function ReviewDialog({ slug, callId, onClose, onChanged }: { slug: string; callId: string | null; onClose: () => void; onChanged: () => void }) {
+// ── correcting, adding, recording ────────────────────────────────────────────
+
+type PartForm = { name: string; natureBased: boolean; amount: string };
+const toAmount = (s: string): number | null => { const t = s.replace(/[R$\s]/g, ''); if (!t) return null; const n = Number(/,\d{1,2}$/.test(t) ? t.replace(/\./g, '').replace(',', '.') : t.replace(/[.,](?=\d{3}(\D|$))/g, '')); return Number.isFinite(n) ? n : null; };
+const fromAmount = (n: number | null | undefined) => n == null ? '' : Math.round(n).toLocaleString('pt-BR');
+const field = 'h-8 rounded-md border border-input bg-background px-2 text-[12.5px]';
+const day = (iso?: string | null) => iso ? new Date(iso).toLocaleDateString('pt-BR') : '';
+
+/** Parts a coordinator writes: name, amount, whether it is nature-based. */
+function PartRows({ parts, onChange }: { parts: PartForm[]; onChange: (p: PartForm[]) => void }) {
+  const set = (i: number, v: Partial<PartForm>) => onChange(parts.map((x, j) => j === i ? { ...x, ...v } : x));
+  return (
+    <div className="space-y-1.5">
+      {parts.map((x, i) => (
+        <div key={i} className="flex flex-wrap items-center gap-2" data-testid="call-new-part">
+          <input value={x.name} onChange={e => set(i, { name: e.target.value })} placeholder="Nome da parte" aria-label="Nome da parte" className={`${field} min-w-[160px] flex-1`} />
+          <input value={x.amount} onChange={e => set(i, { amount: e.target.value })} placeholder="R$ (se houver)" aria-label="Valor da parte" className={`${field} w-28 text-right`} />
+          <label className="flex items-center gap-1 text-[12px]"><input type="checkbox" checked={x.natureBased} onChange={e => set(i, { natureBased: e.target.checked })} />baseada na natureza</label>
+          <button onClick={() => onChange(parts.filter((_, j) => j !== i))} aria-label="Tirar esta parte" className="text-muted-foreground hover:text-destructive"><Trash2 className="h-3.5 w-3.5" /></button>
+        </div>
+      ))}
+      <button onClick={() => onChange([...parts, { name: '', natureBased: true, amount: '' }])} className="text-[12.5px] underline underline-offset-2" data-testid="call-part-add">+ acrescentar uma parte que faltou</button>
+    </div>
+  );
+}
+const partsOut = (parts: PartForm[]) => parts.filter(x => x.name.trim()).map(x => ({ name: x.name, natureBased: x.natureBased, amount: toAmount(x.amount) }));
+
+/** "Tem algo errado": the values of one project, to change on the spot. What the files say stays beside each change. */
+function FixForm({ s, saving, onSave }: { s: Screen; saving: boolean; onSave: (fix: unknown) => void }) {
+  const was = s.fix?.fix;
+  const stated = Array.from(new Set(s.totals ?? []));
+  const [total, setTotal] = useState(fromAmount(was?.total ?? (stated.length === 1 ? stated[0] : null)));
+  const [place, setPlace] = useState(was?.place ?? s.place ?? '');
+  const [amounts, setAmounts] = useState<Record<string, string>>(() => Object.fromEntries((s.parts ?? []).map(p => [p.key, fromAmount(was?.parts?.[p.key]?.amount !== undefined ? was.parts[p.key].amount : p.amount)])));
+  const [out, setOut] = useState<Set<string>>(() => new Set(Object.entries(was?.parts ?? {}).filter(([, v]) => v.out).map(([k]) => k)));
+  const [added, setAdded] = useState<PartForm[]>(() => (was?.added ?? []).map(a => ({ name: a.name, natureBased: a.natureBased, amount: fromAmount(a.amount) })));
+  const save = () => {
+    const t = toAmount(total);
+    onSave({
+      total: t != null && !(stated.length === 1 && Math.round(stated[0]) === t) ? t : null,
+      place,
+      parts: Object.fromEntries((s.parts ?? []).filter(p => out.has(p.key) || toAmount(amounts[p.key]) !== (p.amount == null ? null : Math.round(p.amount))).map(p => [p.key, out.has(p.key) ? { out: true } : { amount: toAmount(amounts[p.key]) }])),
+      added: partsOut(added),
+    });
+  };
+  return (
+    <div className="mt-2 rounded-lg border px-3 py-2.5 text-[12.5px]" data-testid="call-fix">
+      <div className="mb-2 font-semibold">Corrija aqui</div>
+      <div className="grid grid-cols-[110px_1fr] items-center gap-x-2 gap-y-1.5">
+        <span>Valor total</span>
+        <span className="flex flex-wrap items-center gap-2"><input value={total} onChange={e => setTotal(e.target.value)} aria-label="Valor total" className={`${field} w-36 text-right`} data-testid="call-fix-total" />
+          <span className="text-muted-foreground">nos arquivos: {stated.map(brl).join(' ou ') || 'sem total'}</span></span>
+        <span>Lugar</span><input value={place} onChange={e => setPlace(e.target.value)} aria-label="Lugar" className={field} />
+      </div>
+      {(s.parts ?? []).length > 0 && (
+        <div className="mt-3 max-h-56 space-y-1 overflow-y-auto border-t pt-2">
+          {(s.parts ?? []).map(p => (
+            <div key={p.key} className="flex items-center gap-2" data-testid="call-fix-part">
+              <span className={`min-w-0 flex-1 ${out.has(p.key) ? 'text-muted-foreground line-through' : ''}`}>{p.name}</span>
+              <input value={amounts[p.key] ?? ''} disabled={out.has(p.key)} onChange={e => setAmounts(a => ({ ...a, [p.key]: e.target.value }))} aria-label={`Valor de ${p.name}`} className={`${field} w-28 text-right disabled:opacity-40`} />
+              <button onClick={() => setOut(o => { const n = new Set(o); if (n.has(p.key)) n.delete(p.key); else n.add(p.key); return n; })} className="w-14 text-left underline underline-offset-2">{out.has(p.key) ? 'voltar' : 'tirar'}</button>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="mt-2 border-t pt-2"><PartRows parts={added} onChange={setAdded} /></div>
+      <div className="mt-3 flex items-center gap-3">
+        <Button size="sm" onClick={save} disabled={saving} data-testid="call-fix-save">Salvar correção</Button>
+        <span className="text-muted-foreground">Os arquivos não mudam. Depois de salvar, confirme o projeto corrigido.</span>
+      </div>
+    </div>
+  );
+}
+
+function ReviewDialog({ slug, callId, startAt, onClose, onChanged }: { slug: string; callId: string | null; startAt: string | null; onClose: () => void; onChanged: () => void }) {
   const [data, setData] = useState<Review | null>(null);
   const [at, setAt] = useState(0);
   const [choice, setChoice] = useState(''); const [note, setNote] = useState(''); const [memberId, setMemberId] = useState('');
   const [kept, setKept] = useState<Set<number>>(new Set());
+  const opened = useRef(false);
   const [saving, setSaving] = useState(false); const [error, setError] = useState(false);
 
   const load = useCallback(async () => {
@@ -109,7 +199,7 @@ function ReviewDialog({ slug, callId, onClose, onChanged }: { slug: string; call
     if (!r.ok) { setError(true); return null; }
     const d: Review = await r.json(); setData(d); return d;
   }, [slug, callId]);
-  useEffect(() => { setData(null); setAt(0); setError(false); void load(); }, [load]);
+  useEffect(() => { setData(null); setAt(0); setError(false); opened.current = false; void load(); }, [load]);
 
   const steps: Step[] = useMemo(() => {
     if (!data) return [];
@@ -137,29 +227,49 @@ function ReviewDialog({ slug, callId, onClose, onChanged }: { slug: string; call
     return out;
   }, [data]);
 
+  // Opened from "abrir" or from a report: straight at that project's screen. A name since settled opens the project itself.
+  useEffect(() => {
+    if (!steps.length || opened.current) return;
+    opened.current = true;
+    const i = startAt ? steps.findIndex(s => s.key === startAt || `who:${s.key}` === startAt || s.key === `who:${startAt}`) : -1;
+    if (i > 0) setAt(i);
+  }, [steps, startAt]);
+
   const step = steps[at];
   // Each screen opens on what was answered before, else on the suggestion — which is shown, not saved, until "Próximo".
   useEffect(() => {
     if (!step || !data) return;
     const prev = data.answers[step.key];
-    setChoice(prev?.choice ?? step.options.find(o => o.suggested)?.id ?? '');
+    // The suggested organisation is stored as what it is, "a member of the network": shown back on its own button.
+    const named = prev?.choice === 'member' ? step.options.find(o => o.memberId && o.memberId === prev.memberId) : undefined;
+    setChoice(named?.id ?? prev?.choice ?? step.options.find(o => o.suggested)?.id ?? '');
     setNote(prev?.note ?? ''); setMemberId(prev?.memberId ?? '');
     setKept(new Set(prev?.ask ?? step.ask.map((_, i) => i)));
   }, [step?.key, data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const next = async () => {
     if (!step || !callId) return;
+    const named = step.options.find(o => o.id === choice)?.memberId;
     setSaving(true); setError(false);
     try {
       const r = await fetch(`/api/cohort/${slug}/call-files/${callId}/answers`, {
         method: 'PUT', credentials: 'include', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ key: step.key, choice, note: choice === 'off' ? note : undefined, memberId: choice === 'member' ? memberId : undefined, ask: Array.from(kept) }),
+        body: JSON.stringify({ key: step.key, choice: named ? 'member' : choice, note: choice === 'off' ? note : undefined, memberId: named ?? (choice === 'member' ? memberId : undefined), ask: Array.from(kept) }),
       });
       if (!r.ok) { setError(true); return; }
       onChanged();
       // Saying who an organisation is changes the screens that follow.
       const fresh = await load();
       if (fresh && at + 1 >= (fresh.contradictions.length ? 1 : 0) + fresh.screens.length + (fresh.notMentioned.length ? 1 : 0)) onClose(); else setAt(a => a + 1);
+    } finally { setSaving(false); }
+  };
+  const correct = async (fix: unknown) => {
+    if (!step || !callId) return;
+    setSaving(true); setError(false);
+    try {
+      const r = await fetch(`/api/cohort/${slug}/call-files/${callId}/corrections`, { method: 'PUT', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'fix', key: step.key, fix }) });
+      if (!r.ok) { setError(true); return; }
+      onChanged(); await load();
     } finally { setSaving(false); }
   };
   const ready = !!choice && (choice !== 'off' || note.trim().length > 2) && (choice !== 'member' || !!memberId);
@@ -186,7 +296,10 @@ function ReviewDialog({ slug, callId, onClose, onChanged }: { slug: string; call
                 ))}
               </div>
             )}
+            {step.screen?.changed && <p className="mb-2 rounded-md bg-amber-100 px-2.5 py-1.5 text-[12.5px] dark:bg-amber-900/50" data-testid="call-changed">Os arquivos mudaram depois da sua resposta. Confira de novo.</p>}
             {step.screen && <ProjectBody s={step.screen} label={data.call.label} />}
+            {step.screen?.fix && <p className="mt-1.5 text-[12px] text-muted-foreground" data-testid="call-fixed">Corrigido por {step.screen.fix.by} em {day(step.screen.fix.at)}. Para mudar ou desfazer, escolha “{step.options.find(o => o.id === 'off')?.label}”.</p>}
+            {(step.screen?.replies ?? []).map((q, i) => <p key={i} className="mt-1.5 text-[12.5px]"><span className="text-muted-foreground">{q.point}</span> “{q.answer}” <span className="text-muted-foreground">({day(q.at)})</span></p>)}
             <div className="mb-2 mt-4 text-[15px] font-semibold" data-testid="call-review-question">{step.question}</div>
             <div className="space-y-1.5">
               {step.options.map(o => (
@@ -198,7 +311,8 @@ function ReviewDialog({ slug, callId, onClose, onChanged }: { slug: string; call
                 </button>
               ))}
             </div>
-            {choice === 'off' && <textarea value={note} onChange={e => setNote(e.target.value)} placeholder="O que está errado?" data-testid="call-note"
+            {choice === 'off' && step.screen && <FixForm key={`${step.key}:${step.screen.fix?.at ?? ''}`} s={step.screen} saving={saving} onSave={fix => void correct(fix)} />}
+            {choice === 'off' && <textarea value={note} onChange={e => setNote(e.target.value)} placeholder="Ou diga o que está errado, para alguém corrigir depois. O projeto fica fora dos relatórios até lá." data-testid="call-note"
               className="mt-2 min-h-[60px] w-full rounded-md border border-input bg-background p-2 text-[13px]" />}
             {choice === 'member' && (
               <select value={memberId} onChange={e => setMemberId(e.target.value)} data-testid="call-member" className="mt-2 h-9 w-full rounded-md border border-input bg-background px-2 text-[13px]">
@@ -242,8 +356,55 @@ const STATE: Record<OutcomeRow['state'], { text: string; cls: string }> = {
 };
 
 /** What the answers add up to: projects by organisation, the three amounts, what is open and what to ask. */
-function OutcomeView({ slug, callId, stamp }: { slug: string; callId: string; stamp: number }) {
-  const [data, setData] = useState<{ label: string; outcome: Outcome } | null>(null);
+function ReplyBox({ point, was, onSave }: { point: string; was?: string; onSave: (answer: string) => Promise<void> }) {
+  const [open, setOpen] = useState(false); const [text, setText] = useState(was ?? ''); const [busy, setBusy] = useState(false);
+  if (!open) return <button onClick={() => { setText(was ?? ''); setOpen(true); }} className="ml-1.5 underline underline-offset-2 hover:text-foreground" data-testid="call-reply-open">{was ? 'mudar' : 'escrever a resposta'}</button>;
+  return (
+    <span className="mt-1 flex flex-wrap items-start gap-2">
+      <textarea value={text} onChange={e => setText(e.target.value)} aria-label={`Resposta: ${point}`} placeholder="O que a organização respondeu" className="min-h-[44px] min-w-[240px] flex-1 rounded-md border border-input bg-background p-1.5 text-[12.5px]" data-testid="call-reply-text" />
+      <Button size="sm" disabled={busy || (!text.trim() && !was)} data-testid="call-reply-save" onClick={async () => { setBusy(true); await onSave(text).finally(() => setBusy(false)); setOpen(false); }}>Salvar</Button>
+      <button onClick={() => setOpen(false)} className="mt-1.5 text-muted-foreground">cancelar</button>
+    </span>
+  );
+}
+
+/** A project the reading missed, written by the coordination. */
+function AddProject({ label, members, was, onSave, onClose }: { label: string; members: Array<{ id: string; orgName: string }>; was?: AddedProject; onSave: (p: unknown) => Promise<void>; onClose: () => void }) {
+  const [memberId, setMemberId] = useState(was?.memberId ?? ''); const [title, setTitle] = useState(was?.title ?? '');
+  const [summary, setSummary] = useState(was?.summary ?? ''); const [place, setPlace] = useState(was?.place ?? ''); const [total, setTotal] = useState(fromAmount(was?.total));
+  const [parts, setParts] = useState<PartForm[]>((was?.parts ?? []).map(a => ({ name: a.name, natureBased: a.natureBased, amount: fromAmount(a.amount) })));
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="mt-2 space-y-2 rounded-lg border px-3 py-2.5 text-[12.5px]" data-testid="call-add-project">
+      <div className="font-semibold">Um projeto do {label} que a leitura não trouxe</div>
+      <div className="flex flex-wrap gap-2">
+        <select value={memberId} onChange={e => setMemberId(e.target.value)} aria-label="Organização" className={`${field} min-w-[200px] flex-1`} data-testid="call-add-member"><option value="">Organização…</option>{members.map(m => <option key={m.id} value={m.id}>{m.orgName}</option>)}</select>
+        <input value={title} onChange={e => setTitle(e.target.value)} placeholder="Nome do projeto" aria-label="Nome do projeto" className={`${field} min-w-[200px] flex-1`} data-testid="call-add-title" />
+      </div>
+      <textarea value={summary} onChange={e => setSummary(e.target.value)} placeholder="O que o projeto faz, em uma ou duas frases" aria-label="O que o projeto faz" className="min-h-[48px] w-full rounded-md border border-input bg-background p-2" />
+      <div className="flex flex-wrap gap-2">
+        <input value={place} onChange={e => setPlace(e.target.value)} placeholder="Lugar" aria-label="Lugar" className={`${field} min-w-[200px] flex-1`} />
+        <input value={total} onChange={e => setTotal(e.target.value)} placeholder="Valor pedido (R$)" aria-label="Valor pedido" className={`${field} w-40 text-right`} data-testid="call-add-total" />
+      </div>
+      <PartRows parts={parts} onChange={setParts} />
+      <div className="flex items-center gap-3">
+        <Button size="sm" disabled={busy || !memberId || !title.trim()} data-testid="call-add-save" onClick={async () => { setBusy(true); await onSave({ memberId, title, summary, place, total: toAmount(total), parts: partsOut(parts) }).finally(() => setBusy(false)); onClose(); }}>Salvar</Button>
+        <button onClick={onClose} className="text-muted-foreground">cancelar</button>
+        <span className="text-muted-foreground">Fica marcado como acrescentado pela coordenação.</span>
+      </div>
+    </div>
+  );
+}
+
+function OutcomeView({ slug, callId, stamp, onOpen, onChanged }: { slug: string; callId: string; stamp: string; onOpen: (key: string) => void; onChanged: () => void }) {
+  const [data, setData] = useState<OutcomeData | null>(null);
+  const [adding, setAdding] = useState<string | null>(null); const [failed, setFailed] = useState(false);
+  const correct = async (body: unknown) => {
+    setFailed(false);
+    const r = await fetch(`/api/cohort/${slug}/call-files/${callId}/corrections`, { method: 'PUT', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    if (!r.ok) setFailed(true);
+    onChanged();
+  };
   useEffect(() => {
     let live = true;
     void fetch(`/api/cohort/${slug}/call-files/${callId}/outcome`, { credentials: 'include' }).then(r => r.ok ? r.json() : null).then(d => { if (live) setData(d); });
@@ -252,6 +413,8 @@ function OutcomeView({ slug, callId, stamp }: { slug: string; callId: string; st
   if (!data) return null;
   const { outcome: o, label } = data;
   const asks = o.orgs.filter(g => g.ask.length);
+  const answered = o.orgs.flatMap(g => g.replies.map(r => ({ ...r, orgName: g.orgName })));
+  const added = (key: string | null) => key ? data.added.find(a => a.key === key) : undefined;
   const print = () => {
     const w = window.open('', '_blank'); if (!w) return;
     const esc = (s: string) => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!));
@@ -292,12 +455,16 @@ function OutcomeView({ slug, callId, stamp }: { slug: string; callId: string; st
                   </div>
                   {r.origin === 'both' && <div className="text-[11.5px] text-muted-foreground">dentro de “{r.title}”{r.shared?.amount != null ? ` · esta parte: ${brl(r.shared.amount)}${r.shared.price === 'outside' ? ', fora da faixa da plataforma' : ''}` : ''}</div>}
                   {r.note && <div className="text-[11.5px] text-destructive">“{r.note}”</div>}
+                  {added(r.projectKey) && <div className="text-[11.5px] text-muted-foreground">acrescentado pela coordenação em {day(added(r.projectKey)!.at)}</div>}
                 </td>
                 <td className="py-1.5 pr-2 text-right tabular-nums">{range(r.platform)}</td>
                 <td className="py-1.5 pr-2 text-right tabular-nums">{range(r.asked)}</td>
                 <td className="py-1.5 pr-2 text-right tabular-nums">{r.natureBased != null ? brl(r.natureBased) : '—'}
                   {r.natureBasedUnpriced.length > 0 && <div className="text-[11px] text-muted-foreground" title={r.natureBasedUnpriced.join(' · ')}>+ {r.natureBasedUnpriced.length} parte(s) sem valor próprio</div>}</td>
-                <td className={`py-1.5 ${STATE[r.state].cls}`}>{STATE[r.state].text}</td>
+                <td className={`py-1.5 ${STATE[r.state].cls}`}>{STATE[r.state].text}
+                  {r.pending && <div className="text-[11.5px] text-muted-foreground" data-testid="call-pending" data-why={r.pending.why}>{data.reasons[r.pending.why]}</div>}
+                  {r.projectKey && !added(r.projectKey) && <button onClick={() => onOpen(r.pending?.key ?? r.projectKey!)} className="block text-[11.5px] text-foreground underline underline-offset-2" data-testid="call-row-open">{r.pending && r.pending.why !== 'left-out' && r.pending.why !== 'outside' ? 'resolver' : 'rever'}</button>}
+                  {added(r.projectKey) && <span className="block text-[11.5px] text-foreground"><button className="underline underline-offset-2" onClick={() => setAdding(r.projectKey)}>mudar</button> · <button className="underline underline-offset-2" onClick={() => void correct({ kind: 'add', key: r.projectKey })} data-testid="call-add-remove">tirar</button></span>}</td>
               </tr>
             )))}
             <tr className="font-semibold" data-testid="call-outcome-totals">
@@ -311,16 +478,28 @@ function OutcomeView({ slug, callId, stamp }: { slug: string; callId: string; st
         </table>
       </div>
       <p className="mt-1 max-w-[80ch] text-[11.5px] text-muted-foreground">
-        As duas colunas não se somam: uma parte marcada com as duas etiquetas está dentro das duas. Só entra na conta o que foi conferido.
+        As duas colunas não se somam: uma parte marcada com as duas etiquetas está dentro das duas. Só entra na conta, e nos textos da plataforma, o que foi conferido. Qualquer resposta pode ser mudada depois.
       </p>
+      {failed && <p className="mt-1 text-[12.5px] text-destructive">Não foi possível salvar. Tente de novo.</p>}
+      {adding != null
+        ? <AddProject key={adding} label={label} members={data.members} was={added(adding)?.project} onClose={() => setAdding(null)} onSave={p => correct({ kind: 'add', ...(adding ? { key: adding } : {}), project: p })} />
+        : <button onClick={() => setAdding('')} className="mt-1 text-[12.5px] underline underline-offset-2" data-testid="call-project-add">+ faltou um projeto deste edital</button>}
       {asks.length > 0 && (
         <div className="mt-3 rounded-lg bg-muted/60 px-3 py-2.5 text-[12.5px]" data-testid="call-outcome-asks">
           <div className="flex items-center justify-between"><span className="font-semibold">Para perguntar no próximo encontro ({o.asks})</span>
             <button onClick={print} className="underline underline-offset-2 hover:text-foreground" data-testid="call-asks-print">imprimir</button></div>
           {asks.map(g => (
             <div key={g.memberId ?? g.orgName} className="mt-1.5"><span className="font-medium">{g.orgName}</span>
-              <ul className="ml-4 list-disc">{g.ask.map((q, i) => <li key={i}>{q.point}<Passage source={q.source} /></li>)}</ul></div>
+              <ul className="ml-4 list-disc">{g.ask.map((q, i) => <li key={i}>{q.point}<Passage source={q.source} /><ReplyBox point={q.point} onSave={a => correct({ kind: 'reply', projectKey: q.projectKey, point: q.point, answer: a })} /></li>)}</ul></div>
           ))}
+        </div>
+      )}
+      {answered.length > 0 && (
+        <div className="mt-2 rounded-lg border px-3 py-2.5 text-[12.5px]" data-testid="call-outcome-replies">
+          <span className="font-semibold">Já respondido pelas organizações ({answered.length})</span>
+          <ul className="ml-4 mt-1 list-disc">{answered.map(r => (
+            <li key={`${r.projectKey}${r.point}`}><span className="font-medium">{r.orgName}:</span> {r.point} <b>{r.answer}</b> <span className="text-muted-foreground">({day(r.at)}, registrado por {r.by})</span>
+              <ReplyBox point={r.point} was={r.answer} onSave={a => correct({ kind: 'reply', projectKey: r.projectKey, point: r.point, answer: a })} /></li>))}</ul>
         </div>
       )}
     </div>
@@ -328,10 +507,13 @@ function OutcomeView({ slug, callId, stamp }: { slug: string; callId: string; st
 }
 
 export function CallFiles({ slug }: { slug: string }) {
+  // A report names each project it left out and links here: ?edital=<call>&tela=<screen>.
+  const asked = useRef(new URLSearchParams(window.location.search));
+  const [startAt, setStartAt] = useState<string | null>(asked.current.get('tela'));
   const [calls, setCalls] = useState<CallView[] | null>(null);
   const [label, setLabel] = useState(''); const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false); const [failed, setFailed] = useState<string | null>(null);
-  const [review, setReview] = useState<string | null>(null);
+  const [review, setReview] = useState<string | null>(asked.current.get('edital'));
   const input = useRef<HTMLInputElement>(null); const target = useRef<string | null>(null);
 
   // A reply for a network this list no longer shows is dropped: an admin's page
@@ -362,11 +544,13 @@ export function CallFiles({ slug }: { slug: string }) {
       await load();
     } finally { setBusy(false); target.current = null; if (input.current) input.current.value = ''; }
   };
+  // The report panel and the board read these answers too.
+  const changed = () => { void load(); window.dispatchEvent(new Event('call-files-changed')); };
   const pick = (callId: string | null) => { target.current = callId; input.current?.click(); };
   const remove = async (c: CallView) => {
     if (!window.confirm(`Remover “${c.label}”? Os arquivos, a leitura e as respostas dadas saem juntos.`)) return;
     await fetch(`/api/cohort/${slug}/call-files/${c.id}`, { method: 'DELETE', credentials: 'include' });
-    await load();
+    changed();
   };
   const reread = async (c: CallView) => { await fetch(`/api/cohort/${slug}/call-files/${c.id}/read`, { method: 'POST', credentials: 'include' }); await load(); };
 
@@ -404,7 +588,7 @@ export function CallFiles({ slug }: { slug: string }) {
               {c.status === 'ready' && <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300"><Check className="h-3.5 w-3.5" />{c.projects} projeto(s) lido(s){c.seconds ? ` em ${c.seconds} s` : ''}</span>}
               {c.status === 'ready' && <span className="text-muted-foreground">· {c.answered} tela(s) respondida(s)</span>}
               <span className="ml-auto flex items-center gap-2">
-                {c.status === 'ready' && <Button size="sm" onClick={() => setReview(c.id)} data-testid="call-review-open">{c.answered ? 'Rever' : 'Conferir'}</Button>}
+                {c.status === 'ready' && <Button size="sm" onClick={() => { setStartAt(null); setReview(c.id); }} data-testid="call-review-open">{c.answered ? 'Rever' : 'Conferir'}</Button>}
                 {c.status !== 'reading' && <button onClick={() => void reread(c)} title="Ler de novo" aria-label="Ler de novo" className="text-muted-foreground hover:text-foreground" data-testid="call-reread"><RotateCw className="h-3.5 w-3.5" /></button>}
                 <button onClick={() => void remove(c)} aria-label={`Remover ${c.label}`} className="text-muted-foreground hover:text-destructive" data-testid="call-remove"><Trash2 className="h-3.5 w-3.5" /></button>
               </span>
@@ -413,12 +597,12 @@ export function CallFiles({ slug }: { slug: string }) {
               {c.files.map(f => <span key={f.id} className="inline-flex items-center gap-1"><FileText className="h-3 w-3" />{f.filename}</span>)}
               {c.status !== 'reading' && <button onClick={() => pick(c.id)} className="underline underline-offset-2 hover:text-foreground" data-testid="call-add-file">adicionar ou trocar arquivo</button>}
             </div>
-            {c.status === 'ready' && c.answered > 0 && <OutcomeView slug={slug} callId={c.id} stamp={c.answered + (review ? 0 : 1000)} />}
+            {c.status === 'ready' && c.answered > 0 && <OutcomeView slug={slug} callId={c.id} stamp={`${c.revision}${c.readAt}`} onOpen={k => { setStartAt(k); setReview(c.id); }} onChanged={changed} />}
             {c.missed.length > 0 && <p className="mt-1 text-[12px] text-amber-700 dark:text-amber-300">Não lido(s): {c.missed.join(' · ')}</p>}
           </li>
         ))}
       </ul>
-      <ReviewDialog slug={slug} callId={review} onClose={() => { setReview(null); void load(); }} onChanged={() => void load()} />
+      <ReviewDialog slug={slug} callId={review} startAt={startAt} onClose={() => { setReview(null); void load(); }} onChanged={changed} />
     </div>
   );
 }

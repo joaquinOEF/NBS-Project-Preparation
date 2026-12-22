@@ -364,7 +364,18 @@
       "who": "Who: {{who}}.",
       "notAsked": "This destination does not ask for it.",
       "more": "See all ({{n}})",
-      "less": "See fewer"
+      "less": "See fewer",
+      "record": "Record what is already done",
+      "cityContact": "Contact in the city (person or department)",
+      "receiver": "Who receives the funds for the group",
+      "undecided": "Not decided yet",
+      "partner": "Another organisation",
+      "partnerName": "Name of the organisation that receives",
+      "permit": "Authorisation ({{bodies}})",
+      "permitNone": "No request on record",
+      "permitRequested": "Requested",
+      "permitGiven": "Authorised",
+      "upkeep": "Who looks after it once built"
     },
     "preportfolio": {
       "confirmResuggest": "This redoes the suggestion and undoes anything moved by hand. Names and stories move to the most similar group. Continue?",
@@ -401,6 +412,7 @@
       "pilot": "pilot scale: {{n}}",
       "pilotTitle": "Estimated at the size given in Encontro 3 ({{names}}). Measuring at the technical visit sets the real size.",
       "noSolution": "no solution",
+      "callLine": "“{{title}}”{{asked}} · outside the total",
       "jointBadge": "Joint project",
       "jointBackground": "Own proposals (background, outside the sum):",
       "moveTo": "Move to",
@@ -427,7 +439,7 @@
       "generatedAt": "Generated on {{when}}",
       "regenerate": "Generate again",
       "regenerateRun": "Generate again with these options",
-      "changed": "{{n}} initial proposal(s) changed since it was generated: {{names}}.",
+      "changed": "{{n}} initial proposal(s), or the call project beside them, changed since it was generated: {{names}}.",
       "refresh": "Update"
     },
     "support": {

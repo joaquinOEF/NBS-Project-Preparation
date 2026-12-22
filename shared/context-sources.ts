@@ -44,6 +44,7 @@ export const CONTEXT_SOURCES = {
   artefacts: 'what earlier passes produced — the dossier, roadmap, concept note',
   city: "the city's own plans and maps — the PLAC and its 30 actions, the 2025 Plano Diretor, Regenera Dilúvio, Centro+4D, what SMAMUS's map layers say at the marked site (knowledge/porto-alegre/city, `npm run city:import`), and the city's climate context where it bears on that site (knowledge/porto-alegre/census-2022/exposure.json, shared/city-climate-context.ts)",
   visit: "the coordination's technical visit — the solution and size it recommends (`_visit_json`), what it saw on the ground (`technical_note`) and the files it attached (documents marked `visita_tecnica`), always attributed to the coordination, never to the organisation",
+  application: "what a funding application says of its project — read from a call's files, confirmed by the coordination (shared/call-context.ts), always attributed to the application and its amounts always as asked for",
 } as const;
 
 export type ContextSource = keyof typeof CONTEXT_SOURCES;
@@ -89,6 +90,7 @@ export const MODEL_PASSES: ModelPass[] = [
     purpose: 'reads everything an organisation has ever told us, and proposes drafts, questions and a shortlist',
     file: 'server/services/w3Advisor.ts',
     sources: {
+      application: no('the organisation sees nothing from a call\'s files for now (decided 15 Dec 2026): what an application says would reach its own screen through this pass'),
       fields: uses,
       ownWords: uses,
       transcript: uses,
@@ -121,6 +123,7 @@ export const MODEL_PASSES: ModelPass[] = [
     purpose: 'reads the files an organisation sent for what they say about each solution and the place — quoted notes set beside the deterministic test card',
     file: 'server/services/w3DocumentReader.ts',
     sources: {
+      application: no('it reads the files the organisation shared for its own card; a call\'s files are the coordination\'s and stay out of what the organisation sees'),
       fields: uses,
       ownWords: uses,
       transcript: no('its only job is what the FILES say; what was said in the chat is already in the record the card is computed from'),
@@ -143,6 +146,7 @@ export const MODEL_PASSES: ModelPass[] = [
     purpose: 'ranks the NBS famílias for a site, in Encontro 2',
     file: 'server/services/familiaRanker.ts',
     sources: {
+      application: no('the organisation sees nothing from a call\'s files for now (decided 15 Dec 2026): what an application says would reach its own screen through this pass'),
       fields: uses,
       ownWords: uses,
       // ⚠️ Closed together, because they were one gap wearing three hats: this
@@ -170,6 +174,7 @@ export const MODEL_PASSES: ModelPass[] = [
     purpose: 'writes the questions this organisation should be asked, from what it has already shared',
     file: 'server/services/w3Dig.ts',
     sources: {
+      application: no('the organisation sees nothing from a call\'s files for now (decided 15 Dec 2026): what an application says would reach its own screen through this pass'),
       fields: uses,
       ownWords: uses,
       transcript: uses,
@@ -191,6 +196,7 @@ export const MODEL_PASSES: ModelPass[] = [
     purpose: 'reads the answers just given and follows up on the one or two that opened something',
     file: 'server/services/w3Dig.ts',
     sources: {
+      application: no('the organisation sees nothing from a call\'s files for now (decided 15 Dec 2026): what an application says would reach its own screen through this pass'),
       fields: uses,
       ownWords: uses,
       transcript: uses,
@@ -212,6 +218,7 @@ export const MODEL_PASSES: ModelPass[] = [
     purpose: 'writes three sections of the concept note',
     file: 'server/services/conceptNoteAuthor.ts',
     sources: {
+      application: no('the note is the organisation\'s own document, and it sees nothing from a call\'s files for now (decided 15 Dec 2026)'),
       fields: uses,
       ownWords: uses,
       geo: uses,
@@ -252,6 +259,7 @@ export const MODEL_PASSES: ModelPass[] = [
     // document to arrive: a confirmed table PRE-COUNTED by
     // shared/network-solutions.ts, any other file as text marked as data.
     sources: {
+      application: uses,
       fields: uses,
       // ⚠️ "uses" IS PER SOURCE, NOT PER FIELD — and that is how this one went
       // half-empty for a fortnight. `ownWords` was declared and honestly so:
@@ -298,6 +306,7 @@ export const MODEL_PASSES: ModelPass[] = [
     // table (docs/synergy-outside-documents.md) — the coordination's, not one of
     // the organisation's twelve sources, and attributed as such in the facts.
     sources: {
+      application: uses,
       // The pre-notes ARE the record, already digested: problem with their
       // story quoted, solution and size, impact, indicators, the budget rows,
       // partners and approvals, open items — one block per organisation.
@@ -327,6 +336,7 @@ export const MODEL_PASSES: ModelPass[] = [
     purpose: "reads one organisation's pre-note against the city's plans and initiatives and names where it connects, each with a literal passage",
     file: 'server/services/planLinks.ts',
     sources: {
+      application: uses,
       fields: uses,
       ownWords: uses,
       geo: uses,
@@ -355,6 +365,7 @@ export const MODEL_PASSES: ModelPass[] = [
     purpose: "lists the projects a funding call's files describe, by organisation and title, so each can be read on its own (docs/call-files.md)",
     file: 'server/services/callFileReader.ts',
     sources: {
+      application: no('this is the pass that reads the application itself; the confirmed projects are what comes out at the end'),
       fields: no("reads an application the coordination uploaded, not an organisation's record: the platform's side is brought in afterwards by a function (lineUp), so a reading can never be bent towards what the platform already says"),
       ownWords: no("reads an application the coordination uploaded, not an organisation's record: the platform's side is brought in afterwards by a function (lineUp), so a reading can never be bent towards what the platform already says"),
       geo: no("reads an application the coordination uploaded, not an organisation's record: the platform's side is brought in afterwards by a function (lineUp), so a reading can never be bent towards what the platform already says"),
@@ -376,6 +387,7 @@ export const MODEL_PASSES: ModelPass[] = [
     purpose: "reads one project out of a funding call's files into fields — organisation, totals, parts with their kind and price — every value with the literal passage it came from, checked by shared/call-projects.ts",
     file: 'server/services/callFileReader.ts',
     sources: {
+      application: no('this is the pass that reads the application itself; what was confirmed before must not colour a new reading'),
       fields: no("reads an application the coordination uploaded, not an organisation's record: the platform's side is brought in afterwards by a function (lineUp), so a reading can never be bent towards what the platform already says"),
       ownWords: no("reads an application the coordination uploaded, not an organisation's record: the platform's side is brought in afterwards by a function (lineUp), so a reading can never be bent towards what the platform already says"),
       geo: no("reads an application the coordination uploaded, not an organisation's record: the platform's side is brought in afterwards by a function (lineUp), so a reading can never be bent towards what the platform already says"),
@@ -397,6 +409,7 @@ export const MODEL_PASSES: ModelPass[] = [
     purpose: "words one review screen: two sentences a coordinator recognises the organisation by, and the points only the organisation can answer, from the checked reading and the platform's proposal",
     file: 'server/services/callFileReader.ts',
     sources: {
+      application: no('it words one project for the review, before anybody confirmed it; a confirmed one has nothing left to word'),
       fields: no('the organisation’s record reaches it already worked out, as the pre-portfolio’s solution, place and estimate (artefacts); raw fields would invite a second reading of them'),
       ownWords: no('the proposal reaches it as the platform’s solution, place and estimate; a coordinator reads this, and the organisation’s phrasing belongs to its own documents'),
       geo: no("reads an application the coordination uploaded, not an organisation's record: the platform's side is brought in afterwards by a function (lineUp), so a reading can never be bent towards what the platform already says"),
@@ -418,6 +431,7 @@ export const MODEL_PASSES: ModelPass[] = [
     purpose: "a project's shared session — several organisations in one chat, opened on every member's record (docs/projects.md)",
     file: 'server/services/projectContext.ts',
     sources: {
+      application: no('the joint conversation is open to the organisations, and they see nothing from a call\'s files for now (decided 15 Dec 2026)'),
       // Every member's full record, one block per organisation, each fact
       // attributed to the organisation it came from (buildProjectContext).
       fields: uses,
@@ -444,6 +458,7 @@ export const MODEL_PASSES: ModelPass[] = [
     purpose: "staging only — plays a copied organisation through Encontro 3 so the pre-note and the pre-portfolio can be tried on real records (server/services/e3Simulator.ts)",
     file: 'server/services/e3Simulator.ts',
     sources: {
+      application: no('it plays an organisation in a rehearsal, and an organisation does not see what the coordination read from a call\'s files'),
       // It answers AS the organisation, so it reads what the organisation has
       // said: every public field and the end of the transcript.
       fields: uses,
@@ -467,6 +482,7 @@ export const MODEL_PASSES: ModelPass[] = [
     purpose: 'the legacy city-side impact model',
     file: 'server/services/impactModelService.ts',
     sources: {
+      application: CITY_SIDE,
       fields: uses,
       geo: uses,
       // ⚠️ Written as "same" five times over on the first pass, which the

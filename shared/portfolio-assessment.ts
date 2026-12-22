@@ -57,6 +57,46 @@ export interface AssessEvidence {
   maintainer: 'yes' | 'no' | null;
   /** Accepted the data-use term in force. Null = not looked up. */
   consent: 'yes' | 'no' | null;
+  /** Recorded by the coordination (`withRecords`). Absent = nothing recorded. */
+  permit?: 'requested' | 'given';
+  /** Confirmed projects of funding applications (shared/call-context.ts). Said beside the reading, never counted in it. */
+  calls?: CallEvidence[];
+}
+/** One project of an application: requested, never granted. */
+export interface CallEvidence {
+  label: string;
+  orgName: string;
+  asked: { low: number; high: number } | null;
+  nature: Array<{ name: string; solutionId: string | null }>;
+  noLandDocument: boolean;
+}
+
+// ── What the coordination records by hand ────────────────────────────────────
+// Facts that happen outside the platform. Each one closes a step; emptying it
+// opens the step again.
+
+export interface ProjectRecord {
+  permit?: 'requested' | 'given';
+  /** Who looks after it once it is built. */
+  upkeep?: string;
+}
+/** A joint project has its own record: a permission one member got alone is not the group's. */
+export const recordKey = (u: PortfolioOrg): string => (u.unit?.kind === 'joint' ? `project:${u.unit.projectId}` : u.memberId);
+export function cleanRecords(raw: unknown): Record<string, ProjectRecord> {
+  const out: Record<string, ProjectRecord> = {};
+  for (const [k, v] of Object.entries((raw && typeof raw === 'object' ? raw : {}) as Record<string, any>).slice(0, 200)) {
+    const permit = v?.permit === 'requested' || v?.permit === 'given' ? v.permit : undefined;
+    const upkeep = String(v?.upkeep ?? '').trim().slice(0, 200);
+    if (permit || upkeep) out[k.slice(0, 80)] = { ...(permit ? { permit } : {}), ...(upkeep ? { upkeep } : {}) };
+  }
+  return out;
+}
+export function withRecords(orgs: PortfolioOrg[], records: Record<string, ProjectRecord> | null | undefined): PortfolioOrg[] {
+  return orgs.map(u => {
+    const r = records?.[recordKey(u)];
+    if (!r || !u.evidence) return u;
+    return { ...u, evidence: { ...u.evidence, ...(r.permit ? { permit: r.permit } : {}), ...(r.upkeep?.trim() ? { maintainer: 'yes' as const } : {}) } };
+  });
 }
 
 const field = (sections: unknown, sec: string, k: string): string =>
@@ -126,7 +166,7 @@ export function withConsent(u: PortfolioOrg, accepted: Set<string>): PortfolioOr
 export type DestinationId = 'prefeitura' | 'financiador-maior' | 'doacao-pequena';
 export type PriorityId =
   | 'solucao' | 'lugar' | 'risco' | 'escala' | 'recorte' | 'tamanho' | 'preco' | 'medicao' | 'estudo'
-  | 'planos' | 'autorizacao' | 'cnpj' | 'historico' | 'manutencao' | 'consentimento';
+  | 'planos' | 'contato' | 'autorizacao' | 'resposta' | 'cnpj' | 'historico' | 'manutencao' | 'consentimento';
 
 export interface Destination {
   id: DestinationId;
@@ -142,14 +182,14 @@ export const DESTINATIONS: Destination[] = [
     id: 'prefeitura',
     label: { pt: 'Prefeitura', en: 'City government' },
     size: null,
-    needs: [...BASICS, 'risco', 'estudo', 'planos', 'autorizacao', 'manutencao'],
+    needs: [...BASICS, 'risco', 'estudo', 'planos', 'contato', 'autorizacao', 'resposta', 'manutencao'],
   },
   {
     id: 'financiador-maior',
     label: { pt: 'Financiador maior', en: 'Larger funder' },
     // shared/funding-sources.ts → fnma-fundo-clima: the one per-project range in the Rede's funding material.
     size: { min: 400_000, source: { pt: 'última chamada do FNMA / Fundo Clima: R$ 400 mil a 800 mil por projeto', en: 'last FNMA / Fundo Clima call: R$ 400,000 to 800,000 per project' } },
-    needs: [...BASICS, 'risco', 'escala', 'medicao', 'estudo', 'autorizacao', 'cnpj', 'historico', 'manutencao'],
+    needs: [...BASICS, 'risco', 'escala', 'medicao', 'estudo', 'autorizacao', 'resposta', 'cnpj', 'historico', 'manutencao'],
   },
   {
     id: 'doacao-pequena',
@@ -193,6 +233,12 @@ export interface Criterion {
   headline: string;
   measures: Measure[];
   notes: string[];
+  /**
+   * What would be different with the funding applications. A second line: it
+   * never changes the state, the counts or the next steps, because a request
+   * is not a project on the platform and not money received.
+   */
+  withCalls: string[];
 }
 
 export interface Priority {
@@ -262,7 +308,7 @@ function together(ms: Measure[]): EvidenceState | null {
 
 const highAt = (u: PortfolioOrg): HazardKey[] => (u.evidence?.hazards ?? []).filter(h => h.level >= HIGH).map(h => h.hazard);
 
-export function assessGroup(memberIds: string[], orgs: PortfolioOrg[], opts: { destination?: DestinationId | null; lang?: Lang } = {}): GroupAssessment {
+export function assessGroup(memberIds: string[], orgs: PortfolioOrg[], opts: { destination?: DestinationId | null; receiver?: string | null; cityContact?: string | null; lang?: Lang } = {}): GroupAssessment {
   const lang = opts.lang ?? 'pt';
   const t = (pt: string, en: string) => (lang === 'pt' ? pt : en);
   const units = memberIds.map(id => orgs.find(o => o.memberId === id)).filter((u): u is PortfolioOrg => !!u);
@@ -297,7 +343,7 @@ export function assessGroup(memberIds: string[], orgs: PortfolioOrg[], opts: { d
       `Água retida por chuva: ${fmt(lo)} a ${fmt(hi)} m³ (${list(water.map(w => w.name), lang)}), ${share} de um alagamento de microbacia. Ordem de grandeza: o volume de referência é um exemplo do Sarandi.`,
       `Water held per rain event: ${fmt(lo)} to ${fmt(hi)} m³ (${list(water.map(w => w.name), lang)}), ${share} of a micro-basin flood. Order of magnitude only: the reference volume is an example from Sarandi.`));
   }
-  const risco: Criterion = {
+  const risco: Omit<Criterion, 'withCalls'> = {
     id: 'risco', label: CRITERION_LABEL.risco[lang], state: together([strong]), measures: atRisk.length ? [strong] : [], notes: riskNotes,
     headline: atRisk.length
       ? t(`${strong.have} de ${strong.of} ${strong.of === 1 ? 'lugar' : 'lugares'} de risco alto com solução forte`, `${strong.have} of ${strong.of} high-risk ${strong.of === 1 ? 'site has' : 'sites have'} a strong solution`)
@@ -311,7 +357,7 @@ export function assessGroup(memberIds: string[], orgs: PortfolioOrg[], opts: { d
   const priced = measure('preco', t('Com estimativa de custo', 'With a cost estimate'), solved, u => (u.budget ? 'yes' : 'no'));
   const visited = measure('visita', t('Tamanho medido na visita técnica', 'Size measured at the technical visit'), solved, u => (u.sizeMeasured ? 'yes' : 'no'));
   const needStudy = solved.filter(u => ev(u)?.study);
-  const prontidao: Criterion = {
+  const prontidao: Omit<Criterion, 'withCalls'> = {
     id: 'prontidao', label: CRITERION_LABEL.prontidao[lang], measures: [solution, place, sized, priced, visited], notes: [
       t(`Prazo para começar: ${card.horizonLabel}.`, `Time to start: ${card.horizonLabel}.`),
       ...(needStudy.length ? [t(`Estudo técnico a fazer: ${needStudy.map(u => `${u.orgName} (${ev(u)!.study!.pt})`).join(', ')}.`, `Technical study to do: ${needStudy.map(u => `${u.orgName} (${ev(u)!.study!.en})`).join(', ')}.`)] : []),
@@ -323,11 +369,12 @@ export function assessGroup(memberIds: string[], orgs: PortfolioOrg[], opts: { d
   // ── 3 · Municipal fit ──────────────────────────────────────────────────────
   const plans = measure('planos', t('Ligada a um plano da cidade', 'Linked to a city plan'), solved, u => (u.planLinks === undefined ? null : u.planLinks.length ? 'yes' : 'no'));
   const toApprove = solved.filter(u => ev(u)?.approvals?.length);
-  // ⚠️ The platform has no place to record that a permission was asked for or
-  // given, so this can only ever be "not recorded" — never "missing".
-  const permit = measure('autorizacao', t('Autorização registrada', 'Authorisation on record'), toApprove, () => null);
-  const municipio: Criterion = {
-    id: 'municipio', label: CRITERION_LABEL.municipio[lang], measures: [plans, permit].filter(m => m.of), notes: [],
+  // Nothing recorded is "not recorded"; only a request still waiting is "missing".
+  const permit = measure('autorizacao', t('Autorização dada', 'Authorisation given'), toApprove, u => (ev(u)!.permit === 'given' ? 'yes' : ev(u)!.permit === 'requested' ? 'no' : null));
+  const contact = opts.cityContact?.trim() || null;
+  const municipio: Omit<Criterion, 'withCalls'> = {
+    id: 'municipio', label: CRITERION_LABEL.municipio[lang], measures: [plans, permit].filter(m => m.of),
+    notes: contact ? [t(`Contato na prefeitura: ${contact}.`, `Contact in the city: ${contact}.`)] : [],
     state: together([plans, permit]),
     headline: [
       solved.length ? t(`${plans.have} de ${solved.length} ligadas a planos da cidade`, `${plans.have} of ${solved.length} linked to city plans`) : t('ainda sem solução para ligar aos planos', 'no solution to link to plans yet'),
@@ -341,7 +388,7 @@ export function assessGroup(memberIds: string[], orgs: PortfolioOrg[], opts: { d
   const perOrg = destination?.size?.maxPerOrg;
   const above = perOrg ? units.filter(u => u.budget && u.budget.low > perOrg) : [];
   const short = !!floor && (!money || money.high < floor);
-  const custo: Criterion = {
+  const custo: Omit<Criterion, 'withCalls'> = {
     id: 'custo', label: CRITERION_LABEL.custo[lang], measures: [],
     state: !destination?.size || !money ? null : floor ? (money.low >= floor ? 'tem' : money.high >= floor ? 'parte' : 'falta') : above.length ? 'parte' : 'tem',
     headline: money ? t(`${reais(money.low, lang)} a ${reais(money.high, lang)}`, `${reais(money.low, lang)} to ${reais(money.high, lang)}`) : t('ainda sem estimativa', 'no estimate yet'),
@@ -361,7 +408,7 @@ export function assessGroup(memberIds: string[], orgs: PortfolioOrg[], opts: { d
     ...(small.length ? [{ k: t('doação pequena', 'a small grant'), who: small }] : []),
     ...(assist.length ? [{ k: t('apoio técnico para fechar a proposta', 'technical help to finish the proposal'), who: assist }] : []),
   ];
-  const capital: Criterion = {
+  const capital: Omit<Criterion, 'withCalls'> = {
     id: 'capital', label: CRITERION_LABEL.capital[lang], state: null, measures: [],
     headline: kinds.map(k => k.k).join('; '),
     notes: [...kinds.map(k => `${upperFirst(k.k)}: ${list(k.who, lang)}.`),
@@ -374,8 +421,14 @@ export function assessGroup(memberIds: string[], orgs: PortfolioOrg[], opts: { d
   const large = measure('historico', t('Já geriu mais de R$ 200 mil', 'Has managed over R$ 200,000'), units, u => ev(u)?.largeBudget ?? null);
   const upkeep = measure('manutencao', t('Quem cuida depois está definido', 'Upkeep has someone responsible'), units, u => ev(u)?.maintainer ?? null);
   const consent = measure('consentimento', t('Aceitou o termo de uso de dados', 'Accepted the data-use term'), units, u => ev(u)?.consent ?? null);
-  const financiavel: Criterion = {
-    id: 'financiavel', label: CRITERION_LABEL.financiavel[lang], measures: [cnpj, funded, large, upkeep, consent], notes: [],
+  // Who receives for the group. A unit that has left the group no longer does.
+  const partner = opts.receiver?.startsWith('ext:') ? opts.receiver.slice(4).trim() : '';
+  const receiverUnit = units.find(u => u.memberId === opts.receiver);
+  const receiver = partner || receiverUnit?.orgName || null;
+  const received = !!partner || receiverUnit?.evidence?.cnpj === 'yes';
+  const financiavel: Omit<Criterion, 'withCalls'> = {
+    id: 'financiavel', label: CRITERION_LABEL.financiavel[lang], measures: [cnpj, funded, large, upkeep, consent],
+    notes: receiver ? [t(`Recebe pelo grupo: ${receiver}.`, `Receives for the group: ${receiver}.`)] : [],
     state: together([cnpj, funded, large, upkeep, consent]),
     headline: t(`${cnpj.have} de ${n} com CNPJ, ${large.have} de ${n} já geriram mais de R$ 200 mil`, `${cnpj.have} of ${n} with a CNPJ, ${large.have} of ${n} have managed over R$ 200,000`),
   };
@@ -440,10 +493,10 @@ export function assessGroup(memberIds: string[], orgs: PortfolioOrg[], opts: { d
     action: t('Pedir um orçamento local.', 'Ask for a local quote.'),
     who: withCoord(onlyPrice),
   });
-  const said = visited.missing.filter(x => !sized.missing.includes(x));
-  if (said.length) add({
+  const stated = visited.missing.filter(x => !sized.missing.includes(x));
+  if (stated.length) add({
     id: 'medicao', criterion: 'prontidao',
-    gap: t(`Tamanho informado, ainda não medido: ${list(said, lang)}.`, `Size stated, not measured yet: ${list(said, lang)}.`),
+    gap: t(`Tamanho informado, ainda não medido: ${list(stated, lang)}.`, `Size stated, not measured yet: ${list(stated, lang)}.`),
     action: t('Medir no local e registrar na visita técnica.', 'Measure on site and record it in the technical visit.'),
     who: TECH,
   });
@@ -459,20 +512,36 @@ export function assessGroup(memberIds: string[], orgs: PortfolioOrg[], opts: { d
     action: t('Perguntar à secretaria em qual prioridade o projeto pode entrar.', 'Ask the city department which priority the project could fall under.'),
     who: COORD,
   });
-  if (toApprove.length) {
-    const bodies = Array.from(new Set(toApprove.flatMap(u => ev(u)!.approvals!)));
+  // Asked only where it can be recorded: a board group, never a line of the report (undefined).
+  if (opts.cityContact !== undefined && !contact && (toApprove.length || destination?.id === 'prefeitura')) add({
+    id: 'contato', criterion: 'municipio',
+    gap: t('Sem contato na prefeitura registrado para este grupo.', 'No contact in the city on record for this group.'),
+    action: t('Definir com quem falar na prefeitura e registrar aqui.', 'Find who to talk to in the city and record it here.'),
+    who: COORD,
+  });
+  const toAsk = toApprove.filter(u => !ev(u)!.permit);
+  const waiting = toApprove.filter(u => ev(u)!.permit === 'requested').map(u => u.orgName);
+  if (toAsk.length) {
+    const bodies = Array.from(new Set(toAsk.flatMap(u => ev(u)!.approvals!)));
     add({
       id: 'autorizacao', criterion: 'municipio',
-      gap: t(`${toApprove.length > 1 ? 'Precisam' : 'Precisa'} de autorização, sem pedido registrado: ${list(toApprove.map(u => u.orgName), lang)}.`, `${toApprove.length > 1 ? 'Need' : 'Needs'} an authorisation, no request on record: ${list(toApprove.map(u => u.orgName), lang)}.`),
-      action: t(`${toApprove.length > 1 ? 'Levar os pedidos juntos a' : 'Fazer o pedido a'}: ${list(bodies, lang)}.`, `${toApprove.length > 1 ? 'Take the requests together to' : 'Make the request to'}: ${list(bodies, lang)}.`),
-      who: withCoord(toApprove.map(u => u.orgName)),
+      gap: t(`${toAsk.length > 1 ? 'Precisam' : 'Precisa'} de autorização, sem pedido registrado: ${list(toAsk.map(u => u.orgName), lang)}.`, `${toAsk.length > 1 ? 'Need' : 'Needs'} an authorisation, no request on record: ${list(toAsk.map(u => u.orgName), lang)}.`),
+      action: t(`${toAsk.length > 1 ? 'Levar os pedidos juntos a' : 'Fazer o pedido a'}: ${list(bodies, lang)}.`, `${toAsk.length > 1 ? 'Take the requests together to' : 'Make the request to'}: ${list(bodies, lang)}.`),
+      who: withCoord(toAsk.map(u => u.orgName)),
     });
   }
-  if (cnpj.missing.length || cnpj.unknown.length) {
+  if (waiting.length) add({
+    id: 'resposta', criterion: 'municipio',
+    gap: t(`Pedido de autorização feito, sem resposta registrada: ${list(waiting, lang)}.`, `Authorisation requested, no answer on record: ${list(waiting, lang)}.`),
+    action: t('Acompanhar a resposta e registrar quando sair.', 'Follow up and record the answer when it comes.'),
+    who: COORD,
+  });
+  if (!received && (cnpj.missing.length || cnpj.unknown.length)) {
     const holders = units.filter(u => ev(u)?.cnpj === 'yes').map(u => u.orgName);
     add({
       id: 'cnpj', criterion: 'financiavel',
       gap: [
+        ...(receiver ? [t(`Definida para receber, sem CNPJ registrado: ${receiver}.`, `Named to receive, with no CNPJ on record: ${receiver}.`)] : []),
         ...(cnpj.missing.length ? [t(`Sem CNPJ: ${list(cnpj.missing, lang)}.`, `No CNPJ: ${list(cnpj.missing, lang)}.`)] : []),
         ...(cnpj.unknown.length ? [t(`CNPJ não informado: ${list(cnpj.unknown, lang)}.`, `CNPJ not stated: ${list(cnpj.unknown, lang)}.`)] : []),
       ].join(' '),
@@ -482,7 +551,7 @@ export function assessGroup(memberIds: string[], orgs: PortfolioOrg[], opts: { d
       who: COORD,
     });
   }
-  if (!large.have) add({
+  if (!large.have && !received) add({
     id: 'historico', criterion: 'financiavel',
     gap: t('Nenhuma organização do grupo tem registro de ter gerido mais de R$ 200 mil.', 'No organisation in the group has a record of managing over R$ 200,000.'),
     action: t('Definir quem administra o recurso e com que apoio.', 'Decide who manages the funds and with what support.'),
@@ -501,11 +570,41 @@ export function assessGroup(memberIds: string[], orgs: PortfolioOrg[], opts: { d
     who: withCoord(consent.missing),
   });
 
+  // ── With the applications: a line beside each criterion, outside every count ──
+  const calls = units.flatMap(u => (ev(u)?.calls ?? []).map(c => ({ u, c })));
+  const said: Partial<Record<CriterionId, string[]>> = {};
+  for (const label of Array.from(new Set(calls.map(x => x.c.label)))) {
+    const own = calls.filter(x => x.c.label === label);
+    const per = t(`Com a candidatura ${label}`, `With the ${label} application`);
+    const say = (id: CriterionId, pt: string, en: string) => { (said[id] ??= []).push(`${per}: ${t(pt, en)}`); };
+    const helps = own.flatMap(({ u, c }) => {
+      if (!open(strong).includes(u.orgName)) return [];
+      const hit = c.nature.flatMap(p => highAt(u).filter(h => p.solutionId && strengthOf(p.solutionId, h) === 'forte').map(h => ({ p, h })))[0];
+      return hit ? [{ org: c.orgName, part: lowerFirst(hit.p.name), h: hit.h }] : [];
+    });
+    if (helps.length) say('risco',
+      `${helps.map(x => `${x.org} inclui ${x.part}, solução forte para ${HAZARD[x.h].pt}`).join('; ')}.`,
+      `${helps.map(x => `${x.org} includes ${x.part}, rated strong for ${HAZARD[x.h].en}`).join('; ')}.`);
+    const chosen = own.filter(x => !x.u.solutionId && x.c.nature.length);
+    if (chosen.length) say('prontidao',
+      `${chosen.map(x => `${x.c.orgName} propõe ${lowerFirst(x.c.nature[0].name)}`).join('; ')}. Na plataforma ainda não há solução escolhida.`,
+      `${chosen.map(x => `${x.c.orgName} proposes ${lowerFirst(x.c.nature[0].name)}`).join('; ')}. No solution is chosen on the platform yet.`);
+    const land = Array.from(new Set(own.filter(x => x.c.noLandDocument).map(x => x.c.orgName)));
+    if (land.length) say('municipio', `sem documento de uso do terreno apresentado: ${list(land, lang)}.`, `no land-use document presented: ${list(land, lang)}.`);
+    const asked = own.filter(x => x.c.asked);
+    if (asked.length) {
+      const sum = (a: { low: number; high: number }) => (a.low === a.high ? reais(a.low, lang) : `${reais(a.low, lang)} ${t('a', 'to')} ${reais(a.high, lang)}`);
+      say('custo',
+        `${asked.map(x => `${x.c.orgName} pede ${sum(x.c.asked!)}`).join('; ')}. Pedido, ainda não aprovado, fora da soma.`,
+        `${asked.map(x => `${x.c.orgName} requests ${sum(x.c.asked!)}`).join('; ')}. Requested, not approved, outside the sum.`);
+    }
+  }
+
   const priorities = out.map(p => ({ ...p, needed: !destination || destination.needs.includes(p.id) }));
   return {
     orgNames: units.map(u => u.orgName),
     destination,
-    criteria: [risco, prontidao, municipio, custo, capital, financiavel].map(c => ({ ...c, headline: upperFirst(c.headline) })),
+    criteria: [risco, prontidao, municipio, custo, capital, financiavel].map(c => ({ ...c, headline: upperFirst(c.headline), withCalls: said[c.id] ?? [] })),
     priorities: [...priorities.filter(p => p.needed), ...priorities.filter(p => !p.needed)],
   };
 }

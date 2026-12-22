@@ -15,8 +15,9 @@ import { Loader2, Plus, Sparkles } from 'lucide-react';
 import { projectCard, HORIZON_LABEL, type PortfolioOrg, type PortfolioPrefs } from '@shared/preportfolio';
 import { PreportfolioMap, PROJECT_COLORS } from './PreportfolioMap';
 import { GroupAssessment } from './GroupAssessment';
+import type { ProjectRecord } from '@shared/portfolio-assessment';
 
-type Group = { id: string; title: string; memberIds: string[]; story?: string; learnings?: string; quote?: string; projectId?: string; destination?: string | null };
+type Group = { id: string; title: string; memberIds: string[]; story?: string; learnings?: string; quote?: string; projectId?: string; destination?: string | null; receiver?: string; cityContact?: string };
 
 /** Names, stories and project links follow the members to the most similar new group. */
 export function carryOver(prev: Group[], fresh: Group[]): Group[] {
@@ -66,6 +67,8 @@ export function PreportfolioBoard({ cohortSlug, onConfirmed }: { cohortSlug: str
   const [orgs, setOrgs] = useState<PortfolioOrg[]>(cached?.orgs ?? []);
   const [prefs, setPrefs] = useState<PortfolioPrefs>(cached?.prefs ?? { geoWeight: 0.5, theme: null, allowSingle: false });
   const [groups, setGroups] = useState<Group[]>(cached?.groups ?? []);
+  // What the coordination recorded about each project; null = this account is not sent it.
+  const [records, setRecords] = useState<Record<string, ProjectRecord> | null>(cached?.records ?? null);
   const [board, setBoard] = useState<BoardMeta>(cached?.meta ?? { state: 'empty', tray: [], changed: [], generation: null, readyCount: 0, synergyLines: 0 });
   const [loading, setLoading] = useState(!cached);
   const [saving, setSaving] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
@@ -95,9 +98,10 @@ export function PreportfolioBoard({ cohortSlug, onConfirmed }: { cohortSlug: str
     if (!opts.keepGroups) {
       first.current = true; // loaded, not moved: no autosave
       setPrefs(d.prefs ?? DEFAULT_PREFS_UI);
+      setRecords(d.records ?? null);
       setGroups((d.groups ?? []).map(({ narrative, narrativeEmpty, ...g }: any) => g));
     }
-    boardCache.set(base, { ...(boardCache.get(base) ?? {}), orgs: d.orgs ?? [], prefs: d.prefs ?? DEFAULT_PREFS_UI, meta, ...(opts.keepGroups ? {} : { groups: (d.groups ?? []).map(({ narrative, narrativeEmpty, ...g }: any) => g) }) });
+    boardCache.set(base, { ...(boardCache.get(base) ?? {}), orgs: d.orgs ?? [], prefs: d.prefs ?? DEFAULT_PREFS_UI, meta, ...(opts.keepGroups ? {} : { records: d.records ?? null, groups: (d.groups ?? []).map(({ narrative, narrativeEmpty, ...g }: any) => g) }) });
   }, [base]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const load = useCallback(async (opts: { keepGroups?: boolean } = {}) => {
@@ -110,6 +114,9 @@ export function PreportfolioBoard({ cohortSlug, onConfirmed }: { cohortSlug: str
     void load({ keepGroups: false }).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [load]);
+
+  // An answer about a call's project, given above this board, changes its marked lines.
+  useEffect(() => { const on = () => void load({ keepGroups: true }); window.addEventListener('call-files-changed', on); return () => window.removeEventListener('call-files-changed', on); }, [load]);
 
   // While "Gerar"/"Atualizar" is running, or a plan reading is in flight, look
   // again now and then. Never re-arranges the groups the coordinator is moving.
@@ -124,17 +131,17 @@ export function PreportfolioBoard({ cohortSlug, onConfirmed }: { cohortSlug: str
   useEffect(() => {
     if (loading || board.state !== 'ready') return;
     if (first.current) { first.current = false; return; }
-    boardCache.set(base, { ...(boardCache.get(base) ?? {}), groups });
+    boardCache.set(base, { ...(boardCache.get(base) ?? {}), groups, records });
     setSaving('saving');
     const h = setTimeout(async () => {
       const r = await fetch(base, {
         method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prefs, groups }),
+        body: JSON.stringify({ prefs, groups, ...(records ? { records } : {}) }),
       }).catch(() => null);
       setSaving(r?.ok ? 'saved' : 'failed');
     }, 700);
     return () => clearTimeout(h);
-  }, [groups, prefs, base, loading, board.state]);
+  }, [groups, prefs, records, base, loading, board.state]);
 
   // A group the coordinator MADE by moving cards has no narrative yet: ask for
   // it once the board settles (cached on the server by member set). Groups
@@ -189,7 +196,7 @@ export function PreportfolioBoard({ cohortSlug, onConfirmed }: { cohortSlug: str
   const confirm = async () => {
     setConfirmMsg(null);
     // Save what is on screen first — the autosave may still be waiting.
-    const put = await fetch(base, { method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefs, groups }) }).catch(() => null);
+    const put = await fetch(base, { method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefs, groups, ...(records ? { records } : {}) }) }).catch(() => null);
     const r = put?.ok ? await fetch(`${base}/confirm`, { method: 'POST', credentials: 'include' }).catch(() => null) : null;
     if (!r?.ok) { setConfirmMsg(t('orchestrator.preportfolio.confirmFailed', { defaultValue: 'Não confirmou — tenta de novo.' })); return; }
     const d = await r.json();
@@ -452,6 +459,13 @@ export function PreportfolioBoard({ cohortSlug, onConfirmed }: { cohortSlug: str
                           <p className="truncate text-[11px] text-muted-foreground">
                             {[o.solutionLabel ?? t('orchestrator.preportfolio.noSolution', { defaultValue: 'sem solução' }), o.bairro].filter(Boolean).join(' · ')}
                           </p>
+                          {/* What a funding application asks for it: marked, never in the column's total. */}
+                          {(o.calls ?? []).map(c => (
+                            <p key={c.label + c.title} className="m-0 mt-0.5 text-[10.5px] text-muted-foreground" data-testid={`preportfolio-call-${id}`} title={c.nature.join(' · ')}>
+                              <span className="rounded-full bg-amber-100 px-1.5 py-px font-medium text-amber-950 dark:bg-amber-900 dark:text-amber-50">{c.label}</span>{' '}
+                              {t('orchestrator.preportfolio.callLine', { defaultValue: '“{{title}}”{{asked}} · fora da soma', title: c.title, asked: c.asked ? ` · ${c.asked}` : '' })}
+                            </p>
+                          ))}
                           {/* A joint project (J3): one unit; each member's own proposal is background, outside the sum. */}
                           {o.unit?.kind === 'joint' && (
                             <div className="mt-0.5 text-[10.5px] text-muted-foreground" data-testid={`preportfolio-joint-${id}`}>
@@ -491,6 +505,9 @@ export function PreportfolioBoard({ cohortSlug, onConfirmed }: { cohortSlug: str
               {/* Sent only to an account that may see it (docs/portfolio-assessment.md). */}
               {g.memberIds.some(id => byId.get(id)?.evidence) && (
                 <GroupAssessment index={gi} memberIds={g.memberIds} orgs={orgs} destination={g.destination ?? null}
+                  receiver={g.receiver ?? ''} cityContact={g.cityContact ?? ''} records={records ?? {}}
+                  onGroup={patch => setGroups(prev => prev.map(x => (x.id === g.id ? { ...x, ...patch } : x)))}
+                  onRecord={(key, patch) => setRecords(prev => ({ ...(prev ?? {}), [key]: { ...(prev?.[key] ?? {}), ...patch } }))}
                   onDestination={d => setGroups(prev => prev.map(x => (x.id === g.id ? { ...x, destination: d } : x)))} />
               )}
               {/* Vila Flores's part of the page: the story the numbers cannot tell. */}

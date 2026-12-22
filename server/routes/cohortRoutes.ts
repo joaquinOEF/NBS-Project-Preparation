@@ -65,7 +65,8 @@ import { synergyFactsFrom, synergyExtrasFrom, interestOf, type SynergyFacts } fr
 import { proposeSolutionsTable, applyReview, crossAnalysis, doubtsIn, coordinationNoteFor, type SolutionsTable, type PlatformSide, type Hazard3, type CoordinationNote } from '@shared/network-solutions';
 import { networkScope, gridsOf } from '../services/networkFiles';
 import { asCallFile, readCallFiles, wordsFor, newUsage } from '../services/callFileReader';
-import { lineUp, lineUpKnown, reviewScreen, contradictionsOf, outcomeOf, aliasesFrom, aliasKey, type Aliases, type PlatformProposal, type Words } from '@shared/call-projects';
+import { lineUp, lineUpKnown, reviewScreen, contradictionsOf, outcomeOf, aliasesFrom, aliasKey, applyFix, carryAnswers, factsOf, isStale, lostFix, partKey, repliesFor, replyKey, type AddedPart, type AddedProject, type Aliases, type Fix, type PlatformProposal, type Words } from '@shared/call-projects';
+import { callContextFrom, callLine, callEvidence, changedSince, noteLines, notesFor, PENDING_PT, type CallContext, type CallCross, type CallNote } from '@shared/call-context';
 import { cohortCallFiles, type CallAnswer } from '@shared/cohort-schema';
 import { synergyRequestFrom, settleRequest, SYNERGY_FOCUS, ALL_FOCUS } from '@shared/synergy-focus';
 import { buildCrossWorkbook } from '../services/synergyCrossXlsx';
@@ -90,7 +91,7 @@ import { portfolioOrg, suggestGroups, projectCard, jointPortfolioUnit, DEFAULT_P
 import { prenoteInputFor } from '../services/prenoteContext';
 import { renderPrenoteHtml } from '../services/prenotePrint';
 import { renderPreportfolioHtml } from '../services/preportfolioPrint';
-import { evidenceFrom, jointEvidence, withConsent, maySeeAssessment, destinationOf } from '@shared/portfolio-assessment';
+import { evidenceFrom, jointEvidence, withConsent, withRecords, cleanRecords, maySeeAssessment, destinationOf } from '@shared/portfolio-assessment';
 import { buildProjectNarrative, narrativeFacts, narrativeKey } from '../services/projectNarrative';
 import { readPlanLinks, prenoteFacts, planLinksKey } from '../services/planLinks';
 import { loadPlanCorpus, corpusVersion } from '../services/planCorpus';
@@ -702,13 +703,19 @@ export function registerCohortRoutes(app: Express): void {
       void job().finally(() => { planLinksRunning--; pumpPlanLinks(); });
     }
   };
-  const queuePlanLinks = (cboStateId: string, orgName: string, prenote: ReturnType<typeof buildPrenote>, key: string, onDone?: () => void) => {
+  const queuePlanLinks = (cboStateId: string, orgName: string, prenote: ReturnType<typeof buildPrenote>, key: string, onDone?: () => void, call?: { cohortId: string; unitId: string; notes: CallNote[] }) => {
     if (planLinksInFlight.has(cboStateId)) { onDone?.(); return; }
     planLinksInFlight.add(cboStateId);
     planLinksQueue.push(async () => {
       try {
-        const out = await readPlanLinks(orgName, prenote, loadPlanCorpus(), key);
+        const out = await readPlanLinks(orgName, prenote, loadPlanCorpus(), key, call?.notes ?? []);
         if (!out) return;
+        // Written with an application in view: the coordination's, so never on the organisation's record.
+        if (call?.notes.length) {
+          const base = sql`coalesce(${cohorts.settings}, '{}'::jsonb)`;
+          await db.update(cohorts).set({ settings: sql`${base} || jsonb_build_object('callPlanLinks', coalesce(${cohorts.settings}->'callPlanLinks', '{}'::jsonb) || jsonb_build_object(${call.unitId}::text, ${JSON.stringify(out)}::jsonb))` as any }).where(eq(cohorts.id, call.cohortId));
+          return;
+        }
         let state = getCboState(cboStateId) ?? null;
         if (!state) state = (await loadCboFromDb(cboStateId))?.state ?? null;
         if (!state) return;
@@ -744,6 +751,12 @@ export function registerCohortRoutes(app: Express): void {
     fingerprints: Map<string, string>;
     /** member id → what queuePlanLinks needs, for "Gerar"/"Atualizar". */
     reading: Map<string, { cboStateId: string; orgName: string; key: string; current: boolean }>;
+    /** Each organisation's own proposal, before any joint project absorbs it — what a call's project is lined up with. */
+    platform: PlatformProposal[];
+    /** The calls' confirmed projects, and what was left out (shared/call-context.ts). */
+    calls: CallContext;
+    /** unit id → its members' confirmed projects; a joint project carries all of its members'. */
+    notes: Map<string, CallNote[]>;
   };
   const boardMemo = new Map<string, { sig: string; data: BoardData }>();
   const boardData = async (cohortId: string, lang: 'pt' | 'en'): Promise<BoardData> => {
@@ -762,7 +775,13 @@ export function registerCohortRoutes(app: Express): void {
     const projectStateRows = live.length ? await db.select({ id: cboStates.id, sections: cboStates.sections }).from(cboStates).where(inArray(cboStates.id, live.map(p => p.cboStateId))) : [];
     const projectStored = new Map(projectStateRows.map(r => [r.id, r.sections]));
     const projectSectionsOf = (id: string) => getCboState(id)?.sections ?? projectStored.get(id) ?? {};
+    const [cohortRow] = await db.select().from(cohorts).where(eq(cohorts.id, cohortId)).limit(1);
+    const callLinks = (cohortRow?.settings as CohortSettings | null)?.callPlanLinks ?? {};
+    // ⚠️ Wrapped: a call that will not load costs the board its new lines, never the board.
+    const callRows = await db.select().from(cohortCallFiles).where(eq(cohortCallFiles.cohortId, cohortId)).catch(err => { console.warn('[call-files] not readable for the board:', err?.message); return [] as Array<typeof cohortCallFiles.$inferSelect>; });
+    const roster = cohortRow ? await networkMembers(cohortRow) : [];
     const sig = createHash('sha1').update(version).update(lang)
+      .update(JSON.stringify([callRows.map(c => [c.id, c.label, c.answers, c.reading?.at, c.words]), callLinks, roster]))
       .update(JSON.stringify(members.map(m => [m.id, m.orgName, m.neighborhood, sectionsOf(m.cboStateId!)])))
       .update(JSON.stringify(live.map(p => [p.id, p.title, p.memberIds, projectSectionsOf(p.cboStateId)])))
       .digest('hex');
@@ -773,7 +792,7 @@ export function registerCohortRoutes(app: Express): void {
     // The cohort counts belong on each pre-note here too — the narrative and
     // the plan links read the pre-note (prenoteContext.ts). One read per peer.
     const cohortByState = await cohortLinesForMany(ids, lang).catch(() => new Map<string, string[]>());
-    const data: BoardData = { orgs: [], prenotes: new Map(), fingerprints: new Map(), reading: new Map() };
+    const data: BoardData = { orgs: [], prenotes: new Map(), fingerprints: new Map(), reading: new Map(), platform: [], calls: { notes: [], leftOut: [] }, notes: new Map() };
     for (const m of members) {
       const sections = sectionsOf(m.cboStateId!);
       const orgName = String((sections as any)?.org_profile?.fields?.org_name?.value ?? '').trim() || m.orgName;
@@ -790,15 +809,35 @@ export function registerCohortRoutes(app: Express): void {
       const tracts = pin ? tractStatsAround(pin.lat, pin.lng) : null;
       if (tracts) org.censusTracts = tracts;
       org.evidence = evidenceFrom(sections, pin ? hazardAtPin(pin.lat, pin.lng).map(h => ({ hazard: h.hazard, level: h.level, source: h.source })) : null);
-      const facts = prenoteFacts(orgName, prenote);
+      data.orgs.push(org);
+    }
+
+    // ── What the calls' files add, confirmed by the coordination ──
+    data.platform = data.orgs.map(o => ({ memberId: o.memberId, orgName: o.orgName, bairro: o.bairro || null, place: data.prenotes.get(o.memberId)?.place ?? null, solutionId: o.solutionId, solutionLabel: o.solutionLabel, budget: o.budget }));
+    // An organisation with no session yet is still an organisation a project can belong to.
+    for (const m of roster) if (!data.platform.some(o => o.memberId === m.id)) data.platform.push({ memberId: m.id, orgName: m.orgName, solutionId: null, solutionLabel: null, budget: null });
+    const ready = callRows.filter(c => c.reading);
+    if (ready.length) {
+      data.calls = callContextFrom(
+        await Promise.all(ready.map(async c => ({ id: c.id, label: c.label, projects: c.reading!.projects, answers: c.answers ?? {}, words: c.words ?? {}, files: await callFilesOf(c.id) }))),
+        data.platform, aliasesFrom(ready.map(c => ({ projects: c.reading!.projects, answers: c.answers ?? {} }))));
+    }
+
+    for (const m of members) {
+      const org = data.orgs.find(o => o.memberId === m.id)!;
+      const prenote = data.prenotes.get(m.id)!;
+      const orgName = org.orgName;
+      const notes = notesFor(data.calls, [m.id]);
+      if (notes.length) { data.notes.set(m.id, notes); org.calls = notes.map(callLine); if (org.evidence) org.evidence.calls = notes.map(callEvidence); }
+      const facts = prenoteFacts(orgName, prenote, notes);
       data.fingerprints.set(m.id, createHash('sha1').update(facts).update(prenote.solution?.id ?? '-').digest('hex').slice(0, 12));
       if (prenote.solution) {
         const key = planLinksKey(facts, version);
-        const storedLinks = parsePlanLinks(String((sections as any)?.intervention_type?.fields?._plan_links_json?.value ?? ''));
+        const own = parsePlanLinks(String((sectionsOf(m.cboStateId!) as any)?.intervention_type?.fields?._plan_links_json?.value ?? ''));
+        const storedLinks = (notes.length && callLinks[m.id]) || own;
         if (storedLinks) org.planLinks = storedLinks.links;
         data.reading.set(m.id, { cboStateId: m.cboStateId!, orgName, key, current: storedLinks?.key === key });
       }
-      data.orgs.push(org);
     }
 
     // ── J3: a joint project is ONE unit; its members' own proposals are background ──
@@ -816,7 +855,9 @@ export function registerCohortRoutes(app: Express): void {
       const tracts = points.length ? tractStatsAroundMany(points) : null;
       if (tracts) unit.censusTracts = tracts; else delete unit.censusTracts;
       unit.evidence = jointEvidence(evidenceFrom(joint.context.sections(joint.projectState), null), own.flatMap(o => (o.evidence ? [o.evidence] : [])));
-      const storedLinks = parsePlanLinks(String((projectSectionsOf(p.cboStateId) as any)?.intervention_type?.fields?._plan_links_json?.value ?? ''));
+      const notes = notesFor(data.calls, own.map(o => o.memberId));
+      if (notes.length) { data.notes.set(unit.memberId, notes); unit.calls = notes.map(callLine); unit.evidence.calls = notes.map(callEvidence); } else delete unit.calls;
+      const storedLinks = (notes.length && callLinks[unit.memberId]) || parsePlanLinks(String((projectSectionsOf(p.cboStateId) as any)?.intervention_type?.fields?._plan_links_json?.value ?? ''));
       if (storedLinks) unit.planLinks = storedLinks.links; else delete unit.planLinks;
       for (const o of own) {
         absorbed.add(o.memberId);
@@ -827,7 +868,7 @@ export function registerCohortRoutes(app: Express): void {
       data.orgs = data.orgs.filter(o => !absorbed.has(o.memberId));
       data.orgs.push(unit);
       data.prenotes.set(unit.memberId, joint.prenote);
-      const facts = prenoteFacts(unit.orgName, joint.prenote);
+      const facts = prenoteFacts(unit.orgName, joint.prenote, notes);
       data.fingerprints.set(unit.memberId, createHash('sha1').update(facts).update(joint.prenote.solution.id).digest('hex').slice(0, 12));
       const key = planLinksKey(facts, version);
       data.reading.set(unit.memberId, { cboStateId: p.cboStateId, orgName: unit.orgName, key, current: storedLinks?.key === key });
@@ -885,6 +926,15 @@ export function registerCohortRoutes(app: Express): void {
   /** Whether a group has anything a narrative could be written from. */
   const writable = (ids: string[], prenotes: Map<string, ReturnType<typeof buildPrenote>>) => ids.some(id => prenotes.get(id)?.solution);
 
+  const saveNarrative = async (cohortId: string, key: string, entry: NarrativeEntry) => {
+    const [fresh] = await db.select({ settings: cohorts.settings }).from(cohorts).where(eq(cohorts.id, cohortId)).limit(1);
+    const all = { ...((fresh?.settings as CohortSettings | null)?.preportfolioNarratives ?? {}), [key]: entry };
+    // Keep the newest 80 — a board rearranged all afternoon must not grow the row without bound.
+    const trimmed = Object.fromEntries(Object.entries(all).sort((x, y) => y[1].at.localeCompare(x[1].at)).slice(0, 80));
+    // ⚠️ This key only: the plan readings write `callPlanLinks` into the same column while narratives run.
+    await db.update(cohorts).set({ settings: sql`coalesce(${cohorts.settings}, '{}'::jsonb) || jsonb_build_object('preportfolioNarratives', ${JSON.stringify(trimmed)}::jsonb)` as any }).where(eq(cohorts.id, cohortId));
+  };
+
   /** Write (or find) one group's narrative; an empty answer is cached too, so it is never asked again for the same facts. */
   const writeNarrative = async (cohortId: string, ids: string[], d: BoardData): Promise<NarrativeEntry | null> => {
     const sorted = [...ids].sort();
@@ -895,22 +945,22 @@ export function registerCohortRoutes(app: Express): void {
     // organisation has and wants beyond its proposal. In the facts, so in the
     // key — a newer file rewrites the narrative.
     const notes = await coordinationNotes(cohortId, row?.settings as CohortSettings | null).catch(() => null);
-    const members = sorted.map(id => ({ orgName: d.orgs.find(o => o.memberId === id)!.orgName, prenote: d.prenotes.get(id)!, coordination: notes?.(id) ?? null }));
+    const members = sorted.map(id => ({ orgName: d.orgs.find(o => o.memberId === id)!.orgName, prenote: d.prenotes.get(id)!, coordination: notes?.(id) ?? null, calls: d.notes.get(id) ?? [] }));
     const key = narrativeKey(sorted, narrativeFacts(members, card));
     const cached = (row?.settings as CohortSettings | null)?.preportfolioNarratives?.[key];
-    if (cached) return cached;
+    if (cached) {
+      // Facts can go back to what they were (a call removed, an answer changed back). The board shows the newest
+      // text for these members, so the one found again becomes the newest.
+      if (narrativeFor(row?.settings as CohortSettings | null, sorted) !== cached) await saveNarrative(cohortId, key, { ...cached, at: new Date().toISOString() });
+      return cached;
+    }
     if (!narrativeInFlight.has(key)) {
       narrativeInFlight.set(key, (async () => {
         const n = await buildProjectNarrative(members, card);
         const entry: NarrativeEntry = n
           ? (({ dropped, ...kept }) => ({ ...kept, members: sorted.join('|') }))(n)
           : { title: '', why: '', synergies: [], cautions: [], model: 'none', at: new Date().toISOString(), members: sorted.join('|'), empty: true };
-        const [fresh] = await db.select({ settings: cohorts.settings }).from(cohorts).where(eq(cohorts.id, cohortId)).limit(1);
-        const cur = (fresh?.settings ?? {}) as CohortSettings;
-        const all = { ...(cur.preportfolioNarratives ?? {}), [key]: entry };
-        // Keep the newest 80 — a board rearranged all afternoon must not grow the row without bound.
-        const trimmed = Object.fromEntries(Object.entries(all).sort((x, y) => y[1].at.localeCompare(x[1].at)).slice(0, 80));
-        await db.update(cohorts).set({ settings: { ...cur, preportfolioNarratives: trimmed } }).where(eq(cohorts.id, cohortId));
+        await saveNarrative(cohortId, key, entry);
         return entry;
       })().finally(() => narrativeInFlight.delete(key)));
     }
@@ -924,13 +974,13 @@ export function registerCohortRoutes(app: Express): void {
     // uncounted, so the board said "pronto" while three organisations still
     // showed "0 conexões com planos" for another ~20 s (live run, 17 Oct).
     const reads = readFor
-      .map(id => ({ r: d.reading.get(id), prenote: d.prenotes.get(id) }))
-      .filter((x): x is { r: NonNullable<typeof x.r>; prenote: NonNullable<typeof x.prenote> } => !!x.r && !!x.prenote && !x.r.current);
+      .map(id => ({ id, r: d.reading.get(id), prenote: d.prenotes.get(id) }))
+      .filter((x): x is { id: string; r: NonNullable<typeof x.r>; prenote: NonNullable<typeof x.prenote> } => !!x.r && !!x.prenote && !x.r.current);
     const prog = { running: true, done: 0, total: todo.length + reads.length, startedAt: new Date().toISOString() };
     genProgress.set(cohortId, prog);
     let pending = 2 + reads.length; // two narrative workers + each reading
     const settle = () => { if (--pending === 0) prog.running = false; };
-    for (const { r, prenote } of reads) queuePlanLinks(r.cboStateId, r.orgName, prenote, r.key, () => { prog.done++; settle(); });
+    for (const { id, r, prenote } of reads) queuePlanLinks(r.cboStateId, r.orgName, prenote, r.key, () => { prog.done++; settle(); }, { cohortId, unitId: id, notes: d.notes.get(id) ?? [] });
     let next = 0;
     const worker = async () => {
       while (next < todo.length) {
@@ -983,7 +1033,7 @@ export function registerCohortRoutes(app: Express): void {
       const r = d.reading.get(o.memberId);
       return (saved.generatedAt && was !== d.fingerprints.get(o.memberId)) || (r && !r.current && !o.planLinksPending);
     }).map(o => o.memberId);
-    res.json({ state: 'ready', orgs, prefs, groups: withText, tray, changed, generation, generatedAt: saved.generatedAt ?? saved.updatedAt, start: saved.start ?? 'sugestao', saved: true, updatedAt: saved.updatedAt });
+    res.json({ state: 'ready', orgs, prefs, groups: withText, tray, changed, generation, generatedAt: saved.generatedAt ?? saved.updatedAt, start: saved.start ?? 'sugestao', saved: true, updatedAt: saved.updatedAt, ...(seesAssessment(req) ? { records: settings?.projectRecords ?? {} } : {}) });
   }));
 
   /**
@@ -1025,7 +1075,7 @@ export function registerCohortRoutes(app: Express): void {
     const prev = cur.preportfolio?.groups ?? [];
     const carried = groups.map(g => {
       const best = prev.map(p => ({ p, n: p.memberIds.filter(id => g.memberIds.includes(id)).length })).sort((x, y) => y.n - x.n)[0];
-      return best?.n ? { ...g, title: g.title || best.p.title, story: best.p.story, learnings: best.p.learnings, quote: best.p.quote, ...(best.p.destination ? { destination: best.p.destination } : {}), ...(best.p.projectId ? { projectId: best.p.projectId } : {}) } : g;
+      return best?.n ? { ...g, title: g.title || best.p.title, story: best.p.story, learnings: best.p.learnings, quote: best.p.quote, ...(best.p.destination ? { destination: best.p.destination } : {}), ...(best.p.receiver ? { receiver: best.p.receiver } : {}), ...(best.p.cityContact ? { cityContact: best.p.cityContact } : {}), ...(best.p.projectId ? { projectId: best.p.projectId } : {}) } : g;
     });
     const fingerprints = Object.fromEntries(Array.from(d.fingerprints.entries()));
     await db.update(cohorts).set({ settings: { ...cur, preportfolio: { prefs, groups: carried, updatedAt: now, generatedAt: now, start, fingerprints } } }).where(eq(cohorts.id, cohort.id));
@@ -1065,7 +1115,7 @@ export function registerCohortRoutes(app: Express): void {
       return { ...g, narrative: n && !n.empty ? n : null };
     });
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.send(renderPreportfolioHtml({ cohortName: (cohort as any).name ?? 'Rede', groups: withText, orgs, prenotes }));
+    res.send(renderPreportfolioHtml({ cohortName: (cohort as any).name ?? 'Rede', groups: withText, orgs, prenotes, callsLeftOut: (await boardData(cohort.id, 'pt')).calls.leftOut }));
   }));
 
   /**
@@ -1147,6 +1197,9 @@ export function registerCohortRoutes(app: Express): void {
         story: text(g?.story, 2000), learnings: text(g?.learnings, 1200), quote: text(g?.quote, 400),
         // What it is being prepared for. A board that does not show it leaves it as it was; null clears it.
         ...(() => { const d = g?.destination === undefined ? prev.get(id)?.destination : destinationOf(g.destination)?.id; return d ? { destination: d } : {}; })(),
+        // Who receives, and who to talk to in the city: the same rule.
+        ...(() => { const v = g?.receiver === undefined ? prev.get(id)?.receiver : text(g.receiver, 160); return v ? { receiver: v } : {}; })(),
+        ...(() => { const v = g?.cityContact === undefined ? prev.get(id)?.cityContact : text(g.cityContact, 200); return v ? { cityContact: v } : {}; })(),
         // The project a confirmed group became — set by /confirm, never by the board.
         ...(prev.get(id)?.projectId ? { projectId: prev.get(id)!.projectId } : {}),
       };
@@ -1156,6 +1209,7 @@ export function registerCohortRoutes(app: Express): void {
     const cur = (fresh?.settings ?? cohort.settings) as CohortSettings;
     const settings: CohortSettings = {
       ...cur,
+      ...(req.body?.records !== undefined && seesAssessment(req) ? { projectRecords: cleanRecords(req.body.records) } : {}),
       // Keep what "Gerar" recorded (when, from where, the fingerprints): a move is an edit, not a regeneration.
       preportfolio: { ...(cur.preportfolio ?? {}), prefs: prefsFrom(req.body?.prefs), groups, updatedAt: new Date().toISOString() },
     };
@@ -1286,9 +1340,16 @@ export function registerCohortRoutes(app: Express): void {
     });
   }));
 
+  /** What the calls' projects look like now beside what the last report read: how many changed, and what is still left out. */
+  const callsSince = async (cohortId: string, read: CallCross | null) => {
+    const ctx = await boardData(cohortId, 'pt').then(d => d.calls).catch(() => null);
+    if (!ctx) return null;
+    return { changed: changedSince(read?.marks ?? {}, ctx), leftOut: ctx.leftOut.map(x => ({ ...x, reason: PENDING_PT[x.why] })) };
+  };
+
   app.get('/api/cohort/:cohortId/synergies', ownCohort, wrap(async (req, res) => {
     const latest = await reapStaleRun(req.params.cohortId);
-    if (!latest) return res.json({ report: null });
+    if (!latest) return res.json({ report: null, calls: await callsSince(req.params.cohortId, null) });
     const done = latest.status === 'done'
       ? latest
       : (await db
@@ -1306,6 +1367,7 @@ export function registerCohortRoutes(app: Express): void {
       report: done?.payload ?? null,
       /** True when the payload below is an earlier run than the status above. */
       stale: !!done && done.id !== latest.id,
+      calls: await callsSince(req.params.cohortId, (done?.payload as any)?.calls ?? null),
     });
   }));
 
@@ -1325,7 +1387,7 @@ export function registerCohortRoutes(app: Express): void {
     // The assessment is read NOW, from the live records — not stored in the
     // report, which stays the snapshot it was.
     const assessOrgs = seesAssessment(req) ? await assessedOrgsOf(req.params.cohortId, 'pt').catch(err => { console.error('[assessment] not added to the report:', err?.message || err); return null; }) : null;
-    res.send(renderSynergyHtml(row.payload as any, cohort?.name ?? 'a Rede', assessOrgs));
+    res.send(renderSynergyHtml(row.payload as any, cohort?.name ?? 'a Rede', assessOrgs && withRecords(assessOrgs, (cohort?.settings as CohortSettings | null)?.projectRecords)));
   }));
 
   /**
@@ -1490,6 +1552,15 @@ export function registerCohortRoutes(app: Express): void {
       console.error(`[synergy] ${req.params.cohortId}: the coordination's files could not be read — report runs without them:`, err?.message || err);
     }
 
+    // The projects of funding applications the coordination confirmed (shared/call-context.ts). Only organisations in
+    // this report; the rest of what the files hold is named in it as left out.
+    try {
+      const { calls } = await boardData(req.params.cohortId, 'pt');
+      const inReport = new Set(members.map(m => m.id));
+      if (calls.notes.length || calls.leftOut.length) extras = { ...extras, calls: { ...calls, notes: calls.notes.filter(n => inReport.has(n.memberId)) } };
+    } catch (err: any) {
+      console.error(`[synergy] ${req.params.cohortId}: the calls' projects could not be read — report runs without them:`, err?.message || err);
+    }
     extras = { ...extras, request: settleRequest(synergyRequestFrom(req.body), !!extras.outside) };
 
     const [row] = await db
@@ -1657,15 +1728,7 @@ export function registerCohortRoutes(app: Express): void {
   const beat = (callId: string) => db.update(cohortCallFiles).set({ readingBeat: new Date().toISOString() }).where(eq(cohortCallFiles.id, callId)).catch(() => {});
   /** The platform's side per organisation: the same record the pre-portfolio board reads. */
   const platformSide = async (cohort: typeof cohorts.$inferSelect): Promise<PlatformProposal[]> => {
-    const board = await boardData(cohort.id, 'pt');
-    const out: PlatformProposal[] = board.orgs.filter(o => !o.unit).map(o => {
-      const pn = board.prenotes.get(o.memberId);
-      return { memberId: o.memberId, orgName: o.orgName, bairro: o.bairro || null, place: pn?.place ?? null, solutionId: o.solutionId, solutionLabel: o.solutionLabel, budget: o.budget };
-    });
-    // An organisation with no session yet is still an organisation a project can belong to.
-    const known = new Set(out.map(o => o.memberId));
-    for (const m of await networkMembers(cohort)) if (!known.has(m.id)) out.push({ memberId: m.id, orgName: m.orgName, solutionId: null, solutionLabel: null, budget: null });
-    return out;
+    return (await boardData(cohort.id, 'pt')).platform;
   };
   const callFilesOf = async (callId: string) => (await listDocumentsForScope({ orgId: callScope(callId) }))
     .sort((a, b) => a.filename.localeCompare(b.filename))
@@ -1689,7 +1752,9 @@ export function registerCohortRoutes(app: Express): void {
           const w = await wordsFor(lineUp(p, platform), files);
           if (w) words[p.key] = w;
         }
-        await db.update(cohortCallFiles).set({ status: 'ready', reading, words, error: null, updatedAt: new Date() }).where(eq(cohortCallFiles.id, callId));
+        const [now] = await db.select({ reading: cohortCallFiles.reading, answers: cohortCallFiles.answers }).from(cohortCallFiles).where(eq(cohortCallFiles.id, callId)).limit(1);
+        const answers = carryAnswers(now?.reading?.projects ?? [], reading.projects, now?.answers ?? {});
+        await db.update(cohortCallFiles).set({ status: 'ready', reading, words, answers, error: null, updatedAt: new Date() }).where(eq(cohortCallFiles.id, callId));
         console.log(`[call-files] ${callId}: ${reading.projects.length} project(s), ${reading.missed.length} missed, ${Math.round(reading.ms / 1000)} s · ${usage.calls} calls, ${usage.input} in, ${usage.cacheRead} cached, ${usage.output} out`);
       } catch (err: any) {
         console.error(`[call-files] ${callId}: reading failed:`, err?.message || err);
@@ -1705,7 +1770,9 @@ export function registerCohortRoutes(app: Express): void {
       progress: callProgress.get(c.id) ?? null,
       files: docs.map(toDocumentMeta),
       projects: projects.length, missed: c.reading?.missed ?? [],
-      answered: Object.keys(c.answers ?? {}).length,
+      answered: Object.keys(c.answers ?? {}).filter(k => !/^(fix|add|reply):/.test(k)).length,
+      /** Moves with every answer and correction: the list re-reads its outcome on it. */
+      revision: String(new Date(c.updatedAt ?? 0).getTime()),
       readAt: c.reading?.at ?? null, seconds: c.reading ? Math.round(c.reading.ms / 1000) : null,
     };
   };
@@ -1761,7 +1828,10 @@ export function registerCohortRoutes(app: Express): void {
     const platform = await platformSide(cohort);
     const answers = call.answers ?? {};
     const aliases = await aliasesOf(cohort.id);
-    const screens = call.reading.projects.map(p => {
+    const read = new Map(call.reading.projects.map(p => [p.key, p]));
+    // As corrected: the screen shows what the reports would read.
+    const projects = call.reading.projects.map(p => applyFix(p, answers[`fix:${p.key}`]?.fix));
+    const screens = projects.map(p => {
       // A name answered in an earlier call is not asked again.
       const first = aliases[aliasKey(p.organisation.name)] && !answers[`who:${p.key}`] ? lineUpKnown(p, platform, answers, aliases) : lineUp(p, platform);
       const l = lineUpKnown(p, platform, answers, aliases);
@@ -1771,12 +1841,22 @@ export function registerCohortRoutes(app: Express): void {
       const screen = reviewScreen(l, files, w && first.relation === 'unknown-org' && l.relation !== 'unknown-org' ? { ...w, summary: '', question: undefined } as Words : w, call.label);
       // "Who is this" comes first and keeps its own answer; once answered with an organisation, the project's real screen follows.
       const who = first.relation === 'unknown-org' ? { ...reviewScreen(first, files, call.words?.[p.key], call.label), key: `who:${p.key}` } : null;
-      return { who, screen: who && l.relation === 'unknown-org' ? null : screen };
+      const original = read.get(p.key)!;
+      const lost = lostFix(original, answers[`fix:${p.key}`]?.fix);
+      const extra = {
+        fix: answers[`fix:${p.key}`] ?? null,
+        /** The files changed after it was answered, or a correction no longer finds its part. */
+        changed: isStale(p, call.reading!.projects, answers[p.key]) || lost.length > 0,
+        parts: original.items.filter(i => !i.group).map(i => ({ key: partKey(i), name: i.name, amount: i.amount })).filter((x, i, a) => a.findIndex(y => y.key === x.key) === i),
+        totals: original.totals.map(t => t.amount), place: original.place?.value ?? null,
+        replies: repliesFor(p.key, answers),
+      };
+      return { who, screen: who && l.relation === 'unknown-org' ? null : { ...screen, ...extra } };
     });
-    const matched = new Set(call.reading.projects.map(p => lineUpKnown(p, platform, answers, aliases).memberId).filter(Boolean));
+    const matched = new Set(projects.map(p => lineUpKnown(p, platform, answers, aliases).memberId).filter(Boolean));
     res.json({
       call: await callView(call),
-      contradictions: call.reading.projects.flatMap(p => contradictionsOf(p).map(c => ({ project: p.key, organisation: p.organisation.name, ...c }))),
+      contradictions: projects.flatMap(p => contradictionsOf(p).map(c => ({ project: p.key, organisation: p.organisation.name, ...c }))),
       screens: screens.flatMap(s => [s.who, s.screen].filter(Boolean)),
       notMentioned: platform.filter(p => !matched.has(p.memberId)).map(p => ({ memberId: p.memberId, orgName: p.orgName, solutionLabel: p.solutionLabel })),
       members: platform.map(p => ({ id: p.memberId, orgName: p.orgName })),
@@ -1791,7 +1871,75 @@ export function registerCohortRoutes(app: Express): void {
     if (!call?.reading) { res.status(404).json({ error: 'no reading for this call yet' }); return; }
     const outcome = outcomeOf(call.reading.projects, await platformSide(cohort), call.answers ?? {},
       { files: await callFilesOf(call.id), words: call.words ?? {}, callLabel: call.label, aliases: await aliasesOf(cohort.id) });
-    res.json({ label: call.label, outcome, off: Object.entries(call.answers ?? {}).filter(([, a]) => a.choice === 'off').map(([key, a]) => ({ key, note: a.note ?? '', by: a.by, at: a.at })) });
+    res.json({ label: call.label, outcome, reasons: PENDING_PT, members: (await platformSide(cohort)).map(p => ({ id: p.memberId, orgName: p.orgName })),
+      added: Object.entries(call.answers ?? {}).filter(([k, a]) => k.startsWith('add:') && a.choice === 'add').map(([key, a]) => ({ key, project: a.project, by: a.by, at: a.at })), off: Object.entries(call.answers ?? {}).filter(([, a]) => a.choice === 'off').map(([key, a]) => ({ key, note: a.note ?? '', by: a.by, at: a.at })) });
+  }));
+
+  // ONE statement per column: two coordinators answering different screens do not undo each other.
+  // `null` takes an entry out; the history keeps that it was there.
+  const keepAnswers = async (callId: string, set: Record<string, CallAnswer | null>, by?: string) => {
+    const put = Object.fromEntries(Object.entries(set).filter(([, a]) => a));
+    const gone = Object.entries(set).filter(([, a]) => !a).map(([k]) => k);
+    let next = sql`coalesce(${cohortCallFiles.answers}, '{}'::jsonb) || ${JSON.stringify(put)}::jsonb`;
+    for (const k of gone) next = sql`(${next}) - ${k}::text`;
+    const log = Object.entries(set).map(([key, a]) => ({ key, ...(a ?? { choice: 'removed', by: by ?? 'admin', at: new Date().toISOString() }) }));
+    await db.update(cohortCallFiles).set({
+      answers: next,
+      history: sql`coalesce(${cohortCallFiles.history}, '[]'::jsonb) || ${JSON.stringify(log)}::jsonb`,
+      updatedAt: new Date(),
+    } as any).where(eq(cohortCallFiles.id, callId));
+  };
+  const asAmount = (v: unknown): number | null => { const n = Number(v); return v !== null && v !== '' && Number.isFinite(n) && n >= 0 && n < 1e12 ? n : null; };
+  const asText = (v: unknown, max: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+  const asParts = (v: unknown): AddedPart[] => (Array.isArray(v) ? v : []).slice(0, 30)
+    .map(x => ({ name: asText(x?.name, 160), natureBased: x?.natureBased === true, amount: asAmount(x?.amount) })).filter(x => x.name);
+
+  /**
+   * What a coordinator corrects, adds or records — never a change to the
+   * reading: the files still say what they say, and each entry keeps who and when.
+   *   · { kind: 'fix', key, fix }      a value or a part of one project; its screen is then answered again
+   *   · { kind: 'add', key?, project } a project the reading missed (or a change to one added before)
+   *   · { kind: 'reply', projectKey, point, answer } what the organisation answered
+   * An empty fix, project or answer takes the entry out.
+   */
+  app.put('/api/cohort/:coordinatorSlug/call-files/:callId/corrections', wrap(async (req, res) => {
+    const cohort = (req as any).cohort;
+    const call = await callOf(cohort.id, req.params.callId);
+    if (!call?.reading) { res.status(404).json({ error: 'no reading for this call yet' }); return; }
+    const stamp = { by: reqCoordinator(req)?.email ?? 'admin', at: new Date().toISOString() };
+    const b = req.body ?? {};
+    const answers = call.answers ?? {};
+    if (b.kind === 'fix') {
+      const project = call.reading.projects.find(p => p.key === b.key);
+      if (!project) { res.status(400).json({ error: 'unknown project' }); return; }
+      const known = new Map(project.items.map(i => [partKey(i), i]));
+      const parts = Object.fromEntries(Object.entries((b.fix?.parts ?? {}) as Record<string, any>).filter(([k]) => known.has(k))
+        .map(([k, v]): [string, { out?: boolean; amount?: number | null }] => [k, v?.out === true ? { out: true } : { amount: asAmount(v?.amount) }])
+        .filter(([k, v]) => v.out || v.amount !== known.get(k)!.amount));
+      const total = asAmount(b.fix?.total), place = asText(b.fix?.place, 300), added = asParts(b.fix?.added);
+      const fix: Fix = { ...(total ? { total } : {}), ...(place && place !== project.place?.value ? { place } : {}), ...(Object.keys(parts).length ? { parts } : {}), ...(added.length ? { added } : {}) };
+      const empty = !Object.keys(fix).length;
+      // What was answered was about the project as it stood before: it is asked once more, corrected.
+      await keepAnswers(call.id, { [`fix:${project.key}`]: empty ? null : { choice: 'fix', fix, ...stamp }, ...(answers[project.key] ? { [project.key]: null } : {}) }, stamp.by);
+      res.json({ ok: true }); return;
+    }
+    if (b.kind === 'add') {
+      const key = b.key ? String(b.key) : `add:${createHash('sha1').update(`${call.id}${stamp.at}${Math.random()}`).digest('hex').slice(0, 12)}`;
+      if (b.key && answers[key]?.choice !== 'add') { res.status(400).json({ error: 'unknown project' }); return; }
+      if (!b.project) { await keepAnswers(call.id, { [key]: null }, stamp.by); res.json({ ok: true }); return; }
+      const memberId = String(b.project.memberId ?? ''), title = asText(b.project.title, 160);
+      if (!title || !(await platformSide(cohort)).some(p => p.memberId === memberId)) { res.status(400).json({ error: 'organisation and title required' }); return; }
+      const project: AddedProject = { memberId, title, summary: asText(b.project.summary, 600), place: asText(b.project.place, 300) || null, total: asAmount(b.project.total), parts: asParts(b.project.parts) };
+      await keepAnswers(call.id, { [key]: { choice: 'add', project, ...stamp } });
+      res.json({ ok: true, key }); return;
+    }
+    if (b.kind === 'reply') {
+      const projectKey = String(b.projectKey ?? ''), point = asText(b.point, 400), note = asText(b.answer, 600);
+      if (!point || !(call.reading.projects.some(p => p.key === projectKey) || answers[projectKey]?.choice === 'add')) { res.status(400).json({ error: 'unknown question' }); return; }
+      await keepAnswers(call.id, { [replyKey(projectKey, point)]: note ? { choice: 'reply', projectKey, point, note, ...stamp } : null }, stamp.by);
+      res.json({ ok: true }); return;
+    }
+    res.status(400).json({ error: 'unknown kind' });
   }));
 
   app.put('/api/cohort/:coordinatorSlug/call-files/:callId/answers', wrap(async (req, res) => {
@@ -1804,17 +1952,17 @@ export function registerCohortRoutes(app: Express): void {
     if (!valid || !choice) { res.status(400).json({ error: 'unknown screen or empty answer' }); return; }
     const answer: CallAnswer = {
       choice,
+      ...(call.reading.projects.some(p => p.key === key) ? { facts: factsOf(call.reading.projects.find(p => p.key === key)!) } : {}),
       ...(req.body?.note ? { note: String(req.body.note).slice(0, 600) } : {}),
       ...(req.body?.memberId ? { memberId: String(req.body.memberId) } : {}),
       ...(Array.isArray(req.body?.ask) ? { ask: req.body.ask.map(Number).filter(Number.isInteger).slice(0, 8) } : {}),
       by: reqCoordinator(req)?.email ?? 'admin', at: new Date().toISOString(),
     };
-    // ONE statement per column: two coordinators answering different screens do not undo each other.
-    await db.update(cohortCallFiles).set({
-      answers: sql`coalesce(${cohortCallFiles.answers}, '{}'::jsonb) || jsonb_build_object(${key}::text, ${JSON.stringify(answer)}::jsonb)`,
-      history: sql`coalesce(${cohortCallFiles.history}, '[]'::jsonb) || ${JSON.stringify([{ key, ...answer }])}::jsonb`,
-      updatedAt: new Date(),
-    } as any).where(eq(cohortCallFiles.id, call.id));
+    // Answering again settles a correction whose part a newer file no longer has: what is left of it still applies.
+    const fixed = call.answers?.[`fix:${key}`];
+    const lost = lostFix(call.reading.projects.find(p => p.key === key), fixed?.fix);
+    const pruned = lost.length ? { [`fix:${key}`]: { ...fixed!, fix: { ...fixed!.fix, parts: Object.fromEntries(Object.entries(fixed!.fix!.parts ?? {}).filter(([k]) => !lost.includes(k))) } } } : {};
+    await keepAnswers(call.id, { [key]: answer, ...pruned });
     res.json({ ok: true, answer });
   }));
 
@@ -2223,8 +2371,10 @@ export function registerCohortRoutes(app: Express): void {
       generatedAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
     };
 
+    // The coordination's own copy: the folder an organisation downloads for itself is built without this.
+    const callNotes = await boardData((req as any).cohort.id, 'pt').then(d => notesFor(d.calls, [member.id]).flatMap(noteLines)).catch(() => [] as string[]);
     const zip = new JSZip();
-    zip.file('context.md', buildContextMarkdown(input));
+    zip.file('context.md', buildContextMarkdown({ ...input, callNotes }));
     zip.file('transcricao.md', buildTranscriptMarkdown(input));
     zip.file('perfil.json', JSON.stringify({
       // ⚠️ WHICH RECORD THIS IS. A test copy is a whole new cbo_state under the

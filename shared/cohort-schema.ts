@@ -5,6 +5,8 @@
 // foundation-block-plan.md for the full design.
 
 import { sql } from 'drizzle-orm';
+import type { StoredPlanLinks } from './plan-links';
+import type { AddedProject, Fix } from './call-projects';
 import { pgTable, text, varchar, jsonb, timestamp, integer, boolean } from 'drizzle-orm/pg-core';
 
 export type WorkshopConfig = {
@@ -50,6 +52,12 @@ export type CohortSettings = {
    */
   networkFiles?: Record<string, { table: import('./network-solutions').SolutionsTable | null }>;
   /**
+   * What the coordination did outside the platform about each project, by
+   * `recordKey` (shared/portfolio-assessment.ts). Outside `preportfolio`, so a
+   * new "Gerar" never loses it; never on an organisation's record.
+   */
+  projectRecords?: Record<string, import('./portfolio-assessment').ProjectRecord>;
+  /**
    * The pre-portfolio board's working draft (shared/preportfolio.ts): the
    * coordination's preferences and the arrangement as last saved. A draft, not
    * a decision — "confirmar" turns groups into projects. Kept in settings so
@@ -63,6 +71,10 @@ export type CohortSettings = {
       story?: string; learnings?: string; quote?: string;
       /** What the group is being prepared for (shared/portfolio-assessment.ts → DESTINATIONS). Absent = the general list. */
       destination?: string;
+      /** Who receives the money for the group: a unit's id, or `ext:` + a partner's name. */
+      receiver?: string;
+      /** The person or department in the city the coordination talks to. */
+      cityContact?: string;
       /** The project this group became on "confirmar". */
       projectId?: string;
     }>;
@@ -77,6 +89,13 @@ export type CohortSettings = {
     /** Per member, a hash of its pre-note's facts at generation — what "N pré-notas mudaram" compares. */
     fingerprints?: Record<string, string>;
   };
+  /**
+   * Plan links written with a funding application in view (docs/call-files.md),
+   * by board unit. ⚠️ Kept here and not on the organisation's session, where the
+   * others live: GET /api/cbo/:id hands a session whole to the organisation's
+   * own page, and what an application says is the coordination's for now.
+   */
+  callPlanLinks?: Record<string, StoredPlanLinks>;
   /**
    * Layer 3 — the pre-portfolio narrative per project, keyed by member set + a
    * fingerprint of their facts (server/services/projectNarrative.ts), so a card
@@ -257,6 +276,13 @@ export interface CallAnswer {
   memberId?: string | null;
   /** The points kept for the organisation, by position on the screen. */
   ask?: number[];
+  /** What the reading said when this was answered; other facts ask again (shared/call-projects.ts → isStale). */
+  facts?: string;
+  /** Under `fix:<project>`, `add:<id>` and `reply:<project>:<point>`: a correction, a project the reading missed, an organisation's answer. */
+  fix?: Fix;
+  project?: AddedProject;
+  point?: string;
+  projectKey?: string;
   by: string;
   at: string;
 }

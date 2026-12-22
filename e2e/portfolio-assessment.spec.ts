@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { TestApi } from './helpers/testApi';
 import { createEmptyCboState } from '../shared/cbo-schema';
 import type { PortfolioOrg } from '../shared/preportfolio';
-import { assessGroup, evidenceFrom, jointEvidence, withConsent, unitsForNames, DESTINATIONS, type AssessEvidence } from '../shared/portfolio-assessment';
+import { assessGroup, evidenceFrom, jointEvidence, withConsent, withRecords, recordKey, cleanRecords, unitsForNames, DESTINATIONS, type AssessEvidence } from '../shared/portfolio-assessment';
 
 // WHAT A GROUP HAS AND WHAT IT STILL NEEDS (docs/portfolio-assessment.md).
 // Every organisation and figure here is invented.
@@ -46,7 +46,7 @@ test.describe('the assessment — pure', () => {
     expect(cnpj).toMatchObject({ have: 1, of: 2, missing: [], unknown: ['Org B'], state: 'parte' });
     expect(a.priorities.find(p => p.id === 'cnpj')!.action).toBe('Perguntar se tem CNPJ.');
     expect(ids(a), 'an unknown consent is not a refusal').not.toContain('consentimento');
-    // No record of an authorisation can exist yet: the word is "not recorded".
+    // Nobody recorded a request: the word is "not recorded".
     const permit = crit(assessGroup(['a'], [org('a', {}, { approvals: ['SMAMUS'] })]), 'municipio').measures.find(m => m.id === 'autorizacao')!;
     expect(permit.state).toBe('sem-registro');
   });
@@ -68,6 +68,54 @@ test.describe('the assessment — pure', () => {
     const city = assessGroup(['a', 'b'], orgs, { destination: 'prefeitura' });
     expect(crit(city, 'custo').state, 'nobody has told us the size the city works with').toBeNull();
     for (const d of DESTINATIONS) if (d.size) expect(d.size.source.pt.length).toBeGreaterThan(10);
+  });
+
+  test('a recorded fact closes its step, and emptying it opens the step again', () => {
+    const orgs = [org('a', {}, { approvals: ['SMAMUS'], maintainer: null }), org('b', {}, { approvals: ['SMAMUS'], cnpj: 'no' })];
+    const read = (records: any, o: any = {}) => assessGroup(['a', 'b'], withRecords(orgs, records), { cityContact: '', ...o });
+    expect(ids(read({}))).toEqual(['contato', 'autorizacao', 'cnpj', 'manutencao']);
+    expect(ids(assessGroup(['a', 'b'], orgs)), 'a line of the report has nowhere to record a contact').not.toContain('contato');
+    const asked = read({ a: { permit: 'requested', upkeep: 'Mutirão mensal' } }, { cityContact: 'Secretaria do Verde' });
+    expect(ids(asked)).toEqual(['autorizacao', 'resposta', 'cnpj']);
+    expect(asked.priorities[0].gap).toContain('Org B');
+    expect(asked.priorities[0].gap).not.toContain('Org A');
+    expect(crit(asked, 'municipio').notes).toEqual(['Contato na prefeitura: Secretaria do Verde.']);
+    const done = read({ a: { permit: 'given', upkeep: 'x' }, b: { permit: 'given' } }, { cityContact: 'x', receiver: 'a' });
+    expect(ids(done)).toEqual([]);
+    expect(crit(done, 'municipio').measures.find(m => m.id === 'autorizacao')!.state).toBe('tem');
+    expect(crit(done, 'financiavel').notes).toEqual(['Recebe pelo grupo: Org A.']);
+    expect(ids(read({ a: { permit: '', upkeep: '  ' } as any }))).toEqual(['contato', 'autorizacao', 'cnpj', 'manutencao']);
+  });
+
+  test('who receives: a partner closes it; a member without a CNPJ, or one that left the group, does not', () => {
+    const orgs = [org('a', {}, { largeBudget: 'no' }), org('b', {}, { cnpj: 'no', largeBudget: 'no' }), org('c')];
+    expect(ids(assessGroup(['a', 'b'], orgs, { receiver: 'ext:Parceira Exemplo' }))).toEqual([]);
+    expect(ids(assessGroup(['a', 'b'], orgs, { receiver: 'ext:' }))).toEqual(['cnpj', 'historico']);
+    const without = assessGroup(['a', 'b'], orgs, { receiver: 'b' });
+    expect(ids(without)).toEqual(['cnpj', 'historico']);
+    expect(without.priorities[0].gap).toContain('Definida para receber, sem CNPJ registrado: Org B.');
+    expect(ids(assessGroup(['a', 'b'], orgs, { receiver: 'c' }))).toEqual(['cnpj', 'historico']);
+  });
+
+  test('an application is a line beside the reading: no state, count or step moves', () => {
+    const weak = org('b', { solutionId: 'captacao-agua-da-chuva', solutionLabel: 'Captação de água da chuva' });
+    const call = { label: 'Edital Exemplo', orgName: 'Org B', asked: { low: 500000, high: 500000 }, nature: [{ name: 'Biovaleta', solutionId: 'biovaletas' }], noLandDocument: true };
+    const plain = assessGroup(['a', 'b'], [org('a'), weak]);
+    const a = assessGroup(['a', 'b'], [org('a'), { ...weak, evidence: { ...weak.evidence!, calls: [call] } }]);
+    expect(a.priorities).toEqual(plain.priorities);
+    expect(a.criteria.map(c => [c.state, c.headline, c.measures])).toEqual(plain.criteria.map(c => [c.state, c.headline, c.measures]));
+    expect(crit(a, 'risco').withCalls).toEqual(['Com a candidatura Edital Exemplo: Org B inclui biovaleta, solução forte para inundação.']);
+    expect(crit(a, 'custo').withCalls[0]).toBe('Com a candidatura Edital Exemplo: Org B pede R$ 500.000. Pedido, ainda não aprovado, fora da soma.');
+    expect(crit(a, 'municipio').withCalls[0]).toContain('sem documento de uso do terreno apresentado: Org B');
+    expect(plain.criteria.every(c => c.withCalls.length === 0)).toBe(true);
+  });
+
+  test('records are cleaned, and a joint project has its own', () => {
+    expect(cleanRecords({ a: { permit: 'maybe', upkeep: ' ' }, b: { permit: 'given', other: 1 }, c: null })).toEqual({ b: { permit: 'given' } });
+    expect(cleanRecords('x')).toEqual({});
+    const joint = org('a', { unit: { kind: 'joint', projectId: 'p1', title: 't', memberIds: ['a', 'b'], orgNames: [], points: [], background: [] } });
+    expect(recordKey(joint)).toBe('project:p1');
+    expect(withRecords([joint], { a: { permit: 'given' } })[0].evidence!.permit).toBeUndefined();
   });
 
   test('profile answers are read as stored: the label that was tapped, or the old id', () => {
@@ -123,12 +171,31 @@ test.describe('the assessment — who receives it', () => {
     await page.reload();
     await page.getByTestId('view-projects').click();
     const box = page.getByTestId('assessment-0');
-    await box.locator('summary').click({ timeout: 30_000 });
+    await box.locator('summary').first().click({ timeout: 30_000 });
     await expect(page.getByTestId('assessment-internal-0')).toBeVisible();
     await expect(page.getByTestId('assessment-financiavel-0')).toContainText('2 de 2 com CNPJ');
     await page.getByTestId('assessment-destination-0').selectOption('financiador-maior');
     await expect(page.getByTestId('assessment-priority-escala')).toBeVisible();
     await expect(page.getByTestId('preportfolio-saving')).toHaveText('rascunho salvo', { timeout: 10_000 });
+
+    // What was done outside the platform: recorded here, and its step goes away.
+    const first = ((await (await page.request.get(url)).json()).groups[0].memberIds as string[])[0];
+    await page.getByTestId('assessment-all-0').click();
+    await expect(page.getByTestId('assessment-priority-manutencao')).toBeVisible();
+    await page.getByTestId('assessment-record-0').locator('summary').click();
+    for (const id of (await (await page.request.get(url)).json()).groups[0].memberIds) await page.getByTestId(`record-upkeep-${id}`).fill('Mutirão mensal');
+    await expect(page.getByTestId('assessment-priority-manutencao')).toHaveCount(0);
+    await page.getByTestId('record-receiver-0').selectOption('ext:');
+    await page.getByTestId('record-partner-0').fill('Parceira Exemplo');
+    await page.getByTestId('record-contact-0').fill('Secretaria do Verde');
+    await expect.poll(async () => { const d = await (await page.request.get(url)).json(); return [d.records?.[first]?.upkeep, d.groups[0].receiver, d.groups[0].cityContact]; }, { timeout: 10_000 })
+      .toEqual(['Mutirão mensal', 'ext:Parceira Exemplo', 'Secretaria do Verde']);
+    await page.reload();
+    await page.getByTestId('view-projects').click();
+    await page.getByTestId('assessment-0').locator('summary').first().click({ timeout: 30_000 });
+    await page.getByTestId('assessment-record-0').locator('summary').click();
+    await expect(page.getByTestId('record-partner-0')).toHaveValue('Parceira Exemplo');
+    await expect(page.getByTestId(`record-upkeep-${first}`)).toHaveValue('Mutirão mensal');
 
     // A network's own coordinator: the same board, no evidence in the reply.
     const other = await playwright.request.newContext({ baseURL });
@@ -137,11 +204,19 @@ test.describe('the assessment — who receives it', () => {
     expect(theirs.orgs).toHaveLength(2);
     expect(theirs.orgs.some((o: any) => 'evidence' in o)).toBe(false);
     // …and saving a board that does not send the destination keeps it.
-    await other.put(url, { data: { prefs: theirs.prefs, groups: theirs.groups.map(({ destination, ...g }: any) => g) } });
+    expect('records' in theirs).toBe(false);
+    await other.put(url, { data: { prefs: theirs.prefs, groups: theirs.groups.map(({ destination, receiver, cityContact, ...g }: any) => g), records: {} } });
     await other.dispose();
 
     const mine = await (await page.request.get(url)).json();
     expect(mine.orgs.every((o: any) => o.evidence)).toBe(true);
     expect(mine.groups[0].destination).toBe('financiador-maior');
+    expect(mine.groups[0].receiver).toBe('ext:Parceira Exemplo');
+    expect(mine.records[first].upkeep, 'an account that cannot see the records cannot erase them').toBe('Mutirão mensal');
+    // "Gerar de novo" redoes the arrangement, never what was recorded.
+    await page.request.post(`${url}/generate`, { data: {} });
+    const again = await (await page.request.get(url)).json();
+    expect(again.records[first].upkeep).toBe('Mutirão mensal');
+    expect(again.groups.some((g: any) => g.cityContact === 'Secretaria do Verde')).toBe(true);
   });
 });

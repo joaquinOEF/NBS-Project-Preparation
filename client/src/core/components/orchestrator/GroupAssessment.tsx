@@ -11,8 +11,8 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PortfolioOrg } from '@shared/preportfolio';
 import {
-  assessGroup, ASSESSMENT_AUDIENCE, DESTINATIONS, REQUIREMENTS_REVIEWED, STATE_LABEL,
-  type DestinationId, type EvidenceState, destinationOf,
+  assessGroup, recordKey, withRecords, ASSESSMENT_AUDIENCE, DESTINATIONS, REQUIREMENTS_REVIEWED, STATE_LABEL,
+  type DestinationId, type EvidenceState, type ProjectRecord, destinationOf,
 } from '@shared/portfolio-assessment';
 
 const DOT: Record<EvidenceState, string> = {
@@ -22,19 +22,27 @@ const DOT: Record<EvidenceState, string> = {
   'sem-registro': 'border border-dashed border-muted-foreground bg-transparent',
 };
 const SHOWN = 3;
+const FIELD = 'mt-0.5 w-full rounded border border-border bg-background px-1 py-0.5 text-[12px] text-foreground';
 
-export function GroupAssessment({ index, memberIds, orgs, destination, onDestination }: {
+export function GroupAssessment({ index, memberIds, orgs, destination, onDestination, receiver, cityContact, records, onGroup, onRecord }: {
   index: number;
   memberIds: string[];
   orgs: PortfolioOrg[];
   destination: string | null;
   onDestination: (d: DestinationId | null) => void;
+  /** A unit's id, or `ext:` + a partner's name. */
+  receiver: string;
+  cityContact: string;
+  records: Record<string, ProjectRecord>;
+  onGroup: (patch: { receiver?: string; cityContact?: string }) => void;
+  onRecord: (key: string, patch: ProjectRecord) => void;
 }) {
   const { t, i18n } = useTranslation();
   const lang: 'pt' | 'en' = i18n.language?.startsWith('pt') ? 'pt' : 'en';
   const [openCriterion, setOpenCriterion] = useState<string | null>(null);
   const [all, setAll] = useState(false);
-  const a = assessGroup(memberIds, orgs, { destination: destinationOf(destination)?.id ?? null, lang });
+  const a = assessGroup(memberIds, withRecords(orgs, records), { destination: destinationOf(destination)?.id ?? null, receiver, cityContact, lang });
+  const units = memberIds.map(id => orgs.find(o => o.memberId === id)).filter((o): o is PortfolioOrg => !!o);
   const needed = a.priorities.filter(p => p.needed);
   const list = all ? a.priorities : needed.slice(0, SHOWN);
 
@@ -71,6 +79,8 @@ export function GroupAssessment({ index, memberIds, orgs, destination, onDestina
                     {more && <span className="ml-auto text-[14px] leading-none text-muted-foreground" aria-hidden="true">{isOpen ? '▴' : '▾'}</span>}
                   </span>
                   <span className="block">{c.headline}</span>
+                  {/* A funding application says it: beside the reading, never counted in it. */}
+                  {c.withCalls.map(x => <span key={x} className="mt-0.5 block border-l-2 border-amber-400 pl-1.5 text-muted-foreground" data-testid={`assessment-calls-${c.id}-${index}`}>{x}</span>)}
                 </button>
                 {isOpen && (
                   <div className="ml-1 mt-0.5 space-y-1 border-l-2 border-border pl-2">
@@ -107,6 +117,53 @@ export function GroupAssessment({ index, memberIds, orgs, destination, onDestina
             </button>
           )}
         </div>
+
+        {/* What happened outside the platform. Filling one closes its step; emptying it opens it again. */}
+        <details className="border-t border-border/70 pt-1.5" data-testid={`assessment-record-${index}`}>
+          <summary className="cursor-pointer font-semibold">{t('orchestrator.assessment.record')}</summary>
+          <div className="space-y-2 pt-1.5 text-[11px] text-muted-foreground">
+            <label className="block">
+              {t('orchestrator.assessment.cityContact')}
+              <input value={cityContact} onChange={e => onGroup({ cityContact: e.target.value })} maxLength={200} className={FIELD} data-testid={`record-contact-${index}`} />
+            </label>
+            <label className="block">
+              {t('orchestrator.assessment.receiver')}
+              <select value={receiver.startsWith('ext:') ? 'ext:' : units.some(u => u.memberId === receiver) ? receiver : ''} onChange={e => onGroup({ receiver: e.target.value })} className={FIELD} data-testid={`record-receiver-${index}`}>
+                <option value="">{t('orchestrator.assessment.undecided')}</option>
+                {units.map(u => <option key={u.memberId} value={u.memberId}>{u.orgName}</option>)}
+                <option value="ext:">{t('orchestrator.assessment.partner')}</option>
+              </select>
+            </label>
+            {receiver.startsWith('ext:') && (
+              <label className="block">
+                {t('orchestrator.assessment.partnerName')}
+                <input value={receiver.slice(4)} onChange={e => onGroup({ receiver: `ext:${e.target.value}` })} maxLength={150} className={FIELD} data-testid={`record-partner-${index}`} />
+              </label>
+            )}
+            {units.map(u => {
+              const key = recordKey(u), r = records[key] ?? {};
+              return (
+                <div key={key} className="space-y-1 border-l-2 border-border pl-2">
+                  <p className="m-0 font-medium text-foreground">{u.orgName}</p>
+                  {!!u.evidence?.approvals?.length && (
+                    <label className="block">
+                      {t('orchestrator.assessment.permit', { bodies: u.evidence.approvals.join(', ') })}
+                      <select value={r.permit ?? ''} onChange={e => onRecord(key, { permit: (e.target.value || undefined) as ProjectRecord['permit'] })} className={FIELD} data-testid={`record-permit-${u.memberId}`}>
+                        <option value="">{t('orchestrator.assessment.permitNone')}</option>
+                        <option value="requested">{t('orchestrator.assessment.permitRequested')}</option>
+                        <option value="given">{t('orchestrator.assessment.permitGiven')}</option>
+                      </select>
+                    </label>
+                  )}
+                  <label className="block">
+                    {t('orchestrator.assessment.upkeep')}
+                    <input value={r.upkeep ?? ''} onChange={e => onRecord(key, { upkeep: e.target.value })} maxLength={200} className={FIELD} data-testid={`record-upkeep-${u.memberId}`} />
+                  </label>
+                </div>
+              );
+            })}
+          </div>
+        </details>
       </div>
     </details>
   );

@@ -1,9 +1,6 @@
 import { test, expect } from '@playwright/test';
-import {
-  amountsIn, amountInQuote, quoteIn, verifyReading, lineUp, contradictionsOf, reviewScreen, inventsNumber, plainSummary,
-  outcomeOf, aliasesFrom, lineUpKnown, askedOf,
-  type CallFileText, type RawReading, type PlatformProposal,
-} from '../shared/call-projects';
+import { amountsIn, amountInQuote, quoteIn, verifyReading, lineUp, contradictionsOf, reviewScreen, inventsNumber, plainSummary, outcomeOf, aliasesFrom, lineUpKnown, askedOf, type CallFileText, type RawReading, type PlatformProposal, carryAnswers, factsOf, isGenericLine, partKey, projectsOf, replyKey, type Answers } from '../shared/call-projects';
+import { matchOrgName, suggestOrgName } from '../shared/network-solutions';
 
 // PROJECTS FROM A CALL'S FILES — read by a model, checked and lined up here
 // (shared/call-projects.ts, docs/call-files.md).
@@ -71,7 +68,7 @@ test.describe('call projects — what a passage has to prove', () => {
     expect(amountsIn('R$ 1.200.000,00')).toEqual([1200000]);
     expect(amountsIn('R$ 1\\.200\\.000,00 (um milhão)')).toContain(1200000);
     expect(amountsIn('Associação Aurora | 900000')).toEqual([900000]);
-    expect(amountsIn('179776.5')).toEqual([179776.5]);
+    expect(amountsIn('143250.5')).toEqual([143250.5]);
     expect(amountsIn('cerca de 1,2 milhão')).toEqual([1200000]);
     expect(amountsIn('R$ 20 mil')).toEqual([20000]);
     expect(amountInQuote(95000, 'Jardim de chuva (180 m²): R$ 95.000,00')).toBe(true);
@@ -283,5 +280,70 @@ test.describe('call projects — what the answers add up to', () => {
     const o = outcomeOf(projects(), PLATFORM, { [A]: { choice: 'same', ask: [0] } }, { files: FILES, words });
     expect(o.asks).toBe(1);
     expect(o.orgs.find(g => g.memberId === 'a')!.ask[0]).toMatchObject({ point: 'O terreno tem termo de uso?', source: { filename: 'candidatura.docx' } });
+  });
+
+  // ── corrected, added and answered by a coordinator ──
+  const read = () => projects()[0];
+  const rowOf = (answers: Answers) => outcomeOf(projects(), PLATFORM, answers, { files: FILES }).orgs.find(g => g.memberId === 'a')!.rows.find(r => r.projectKey === A)!;
+
+  test('a correction changes what is counted, never the reading, and says what the files gave', () => {
+    const part = read().items.find(i => i.amount != null)!;
+    const fix = { total: 700000, parts: { [partKey(part)]: { amount: 12345 } }, added: [{ name: 'Viveiro de mudas', natureBased: true, amount: 5000 }] };
+    const out = projectsOf(projects(), { [`fix:${A}`]: { choice: 'fix', fix } }).find(p => p.key === A)!;
+    expect(out.totals.map(t => t.amount)).toEqual([700000]);
+    expect(out.items.find(i => i.name === part.name && i.byCoordination)).toMatchObject({ amount: 12345, byCoordination: { was: part.amount } });
+    expect(out.items.at(-1)).toMatchObject({ name: 'Viveiro de mudas', byCoordination: { added: true } });
+    expect(read().items.find(i => i.name === part.name)!.amount).toBe(part.amount);
+    expect(rowOf({ [`fix:${A}`]: { choice: 'fix', fix }, [A]: { choice: 'same' } })).toMatchObject({ state: 'in', asked: { low: 700000, high: 700000 } });
+  });
+
+  test('a part taken out that a newer file writes another way asks again instead of coming back quietly', () => {
+    const fix = { parts: { 'parte que nao existe mais|1': { out: true } } };
+    expect(rowOf({ [`fix:${A}`]: { choice: 'fix', fix }, [A]: { choice: 'same' } }).pending).toEqual({ why: 'changed', key: A });
+  });
+
+  test('an answer holds while the facts do, and the screen opens again when they change', () => {
+    expect(rowOf({ [A]: { choice: 'same', facts: factsOf(read()) } }).state).toBe('in');
+    expect(rowOf({ [A]: { choice: 'same', facts: 'outros fatos' } }).pending?.why).toBe('changed');
+  });
+
+  test('a project that comes back under another title keeps its answers, corrections and replies', () => {
+    const after = projects().map(p => p.key === A ? { ...p, key: 'outro titulo', title: 'Outro título' } : p);
+    const rk = replyKey(A, 'Quem cuida?');
+    const out = carryAnswers(projects(), after, { [A]: { choice: 'same' }, [`fix:${A}`]: { choice: 'fix' }, [rk]: { choice: 'reply', projectKey: A, point: 'Quem cuida?', note: 'O mutirão' }, __file__: { choice: 'range' } });
+    expect(Object.keys(out).sort()).toEqual(['__file__', 'fix:outro titulo', 'outro titulo', replyKey('outro titulo', 'Quem cuida?')].sort());
+    expect(out[replyKey('outro titulo', 'Quem cuida?')].projectKey).toBe('outro titulo');
+  });
+
+  test('money for nature-based works nobody named is not a nature-based part', () => {
+    const generic = { ...read().items[0], name: 'Pequenas intervenções de implantação das SbN piloto', kind: 'sbn' as const, group: false, solutionId: null, amount: 30000 };
+    expect(isGenericLine(generic)).toBe(true);
+    expect(isGenericLine({ ...generic, name: 'Implantação de jardim de chuva', solutionId: 'jardins-de-chuva' })).toBe(false);
+  });
+});
+
+test.describe('call projects — a name written another way', () => {
+  const orgs = [{ id: 'k', orgName: 'Ksa Verde' }, { id: 'a', orgName: 'Associação Aurora' }, { id: 'n', orgName: 'Instituto Quatro Ventos' }];
+  test('the one organisation it probably is, is suggested — not matched', () => {
+    expect(matchOrgName('Associação casa verde', orgs)).toBeNull();
+    expect(suggestOrgName('Associação casa verde', orgs)).toBe('k');
+    // One shared word is not a name; neither is a word that only sounds alike; two candidates are none.
+    expect(suggestOrgName('Praça Verde', orgs)).toBeNull();
+    expect(suggestOrgName('Caso Virado', orgs)).toBeNull();
+    expect(suggestOrgName('Casa Verde', [...orgs, { id: 'k2', orgName: 'Caza Verde' }])).toBeNull();
+  });
+  test('the suggestion is the first answer, and it is not counted until somebody gives it', () => {
+    const files: CallFileText[] = [{ id: 'f', filename: 'c.txt', text: 'Ficha 9 — Associação casa verde\nLocal: bairro Morro Alto\nValor total: R$ 500.000,00\nOficinas de costura' }];
+    const platform: PlatformProposal[] = [{ memberId: 'k', orgName: 'Ksa Verde', bairro: 'Morro Alto', solutionId: 'hortas-urbanas', solutionLabel: 'Hortas urbanas', budget: null }];
+    const p = verifyReading({ organisation: { name: 'Associação casa verde', file: 0, quote: 'Ficha 9 — Associação casa verde' }, title: 'Costura', summary: 'Oficinas.',
+      place: { value: 'Morro Alto', file: 0, quote: 'Local: bairro Morro Alto' }, totals: [{ amount: 500000, file: 0, quote: 'Valor total: R$ 500.000,00' }],
+      items: [{ name: 'Oficinas de costura', technique: 'oficina', kind: 'outro', level: 'linha', file: 0, quote: 'Oficinas de costura' }], cobenefits: [] }, files)!;
+    const l = lineUp(p, platform);
+    expect(l.relation).toBe('unknown-org');
+    expect(l.memberId).toBeNull();
+    const s = reviewScreen(l, files, null, 'Fundo Teste');
+    expect(s.options[0]).toMatchObject({ id: 'likely', memberId: 'k', label: 'Sim, é Ksa Verde', suggested: true });
+    expect(s.summary).toContain('no mesmo bairro (Morro Alto)');
+    expect(outcomeOf([p], platform, {}).totals.asked.n).toBe(0);
   });
 });

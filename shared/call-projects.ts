@@ -25,7 +25,7 @@
 // ============================================================================
 
 import { z } from 'zod';
-import { matchOrgName, matchSolutionName, nameKey } from './network-solutions';
+import { matchOrgName, matchSolutionName, nameKey, suggestOrgName } from './network-solutions';
 
 // ── what a project's parts can be ────────────────────────────────────────────
 
@@ -114,6 +114,8 @@ export interface CallItem {
   /** The catalogue solution its technique is, by the same string rules as the network files. */
   solutionId: string | null;
   source: Source;
+  /** Changed or added by a coordinator: the value the files gave, or null for a part they do not have. */
+  byCoordination?: { was: number | null; added?: boolean };
 }
 
 export interface CallProject {
@@ -130,6 +132,8 @@ export interface CallProject {
   cobenefits: Array<{ tag: Cobenefit; source: Source }>;
   /** What the model returned that did not survive the check, in words a person can read. */
   dropped: string[];
+  /** A project the reading missed, written by a coordinator: the organisation it is of. */
+  addedFor?: string;
 }
 
 // ── checking a reading ───────────────────────────────────────────────────────
@@ -154,7 +158,7 @@ export function quoteIn(quote: string, text: string): boolean {
 
 /**
  * The amounts written in a passage. Reads "R$ 1.200.000,00", "1.200.000",
- * "179776", "179776.5" and "1,2 milhão" — the forms a Brazilian application
+ * "143250", "143250.5" and "1,2 milhão" — the forms a Brazilian application
  * and a spreadsheet's cells take.
  */
 export function amountsIn(passage: string): number[] {
@@ -275,6 +279,8 @@ export interface Lined {
   memberId: string | null;
   platform: PlatformProposal | null;
   relation: Relation;
+  /** Only when no organisation matched: the one it probably is, for a person to confirm. Never lined up by itself. */
+  likely: { memberId: string; orgName: string; solutionLabel: string | null; sameArea: string | null } | null;
   /** The part that is the platform's solution, when there is one. */
   overlap: CallItem | null;
   /** The overlap's price against the platform's published range. Null when either is missing. */
@@ -283,6 +289,9 @@ export interface Lined {
   natureBased: number;
   /** Nature-based parts the files describe without a price of their own: named, never estimated. */
   natureBasedUnpriced: string[];
+  /** The nature-based parts, each once; and the names of the others, dearest first. */
+  nature: CallItem[];
+  others: string[];
   priced: number;
   contradictions: Contradiction[];
 }
@@ -302,6 +311,14 @@ export function contradictionsOf(p: CallProject): Contradiction[] {
   return out;
 }
 
+/**
+ * "Pequenas intervenções de implantação das SbN piloto": money for nature-based
+ * works nobody named. It is shown, but it is not a nature-based PART — it may
+ * pay for the very parts listed beside it.
+ */
+export const isGenericLine = (i: CallItem) =>
+  !i.solutionId && !i.byCoordination?.added && /(interven|implanta)/i.test(i.name) && /(\bsbn\b|baseadas? na natureza)/i.test(i.name);
+
 export function lineUp(project: CallProject, platform: PlatformProposal[]): Lined {
   const memberId = matchOrgName(project.organisation.name, platform.map(p => ({ id: p.memberId, orgName: p.orgName })));
   const own = memberId ? platform.find(p => p.memberId === memberId) ?? null : null;
@@ -319,12 +336,21 @@ export function lineUp(project: CallProject, platform: PlatformProposal[]): Line
   const perFile = new Map<string, number>();
   for (const it of lines) perFile.set(it.source.fileId, (perFile.get(it.source.fileId) ?? 0) + 1);
   const sumFile = overlap?.amount != null ? overlap.source.fileId : Array.from(perFile.entries()).sort((a, b) => b[1] - a[1])[0]?.[0];
-  const once = lines.filter(it => it.source.fileId === sumFile).filter((it, i, a) => a.findIndex(x => nameKey(x.name) === nameKey(it.name)) === i);
+  const once = lines.filter(it => it.source.fileId === sumFile || it.byCoordination?.added).filter((it, i, a) => a.findIndex(x => nameKey(x.name) === nameKey(it.name)) === i);
+  const here = project.items.filter(it => !it.group && (!sumFile || it.source.fileId === sumFile || it.byCoordination?.added));
+  const natural = here.filter(it => isNatureBased(it.kind) && !isGenericLine(it));
+  // Each part once; a priced mention before an unpriced one.
+  const nature = natural.filter((it, i, a) => i === a.findIndex(x => nameKey(x.name) === nameKey(it.name) && (it.amount == null || x.amount != null)))
+    .filter(it => it.amount != null || !natural.some(x => x !== it && x.amount != null && nameKey(x.name) === nameKey(it.name)));
+  const near = own ? null : platform.find(p => p.memberId === suggestOrgName(project.organisation.name, platform.map(x => ({ id: x.memberId, orgName: x.orgName })))) ?? null;
+  const where = squash(`${project.place?.value ?? ''} ${project.place?.source.quote ?? ''} ${project.summary}`);
   return {
     project, memberId, platform: own, relation, overlap, price,
-    natureBased: once.filter(i => isNatureBased(i.kind)).reduce((s, i) => s + i.amount!, 0),
-    natureBasedUnpriced: project.items.filter(it => it.amount == null && !it.group && isNatureBased(it.kind) && (!sumFile || it.source.fileId === sumFile))
-      .map(it => it.name).filter((n, i, a) => a.findIndex(x => nameKey(x) === nameKey(n)) === i),
+    likely: near ? { memberId: near.memberId, orgName: near.orgName, solutionLabel: near.solutionLabel, sameArea: near.bairro && where.includes(squash(near.bairro)) ? near.bairro : null } : null,
+    natureBased: nature.reduce((s, i) => s + (i.amount ?? 0), 0),
+    natureBasedUnpriced: nature.filter(i => i.amount == null).map(i => i.name),
+    nature,
+    others: here.filter(i => !isNatureBased(i.kind)).sort((a, b) => (b.amount ?? 0) - (a.amount ?? 0)).map(i => i.name).filter((n, i, a) => a.findIndex(x => nameKey(x) === nameKey(n)) === i),
     priced: once.reduce((s, i) => s + i.amount!, 0),
     contradictions: contradictionsOf(project),
   };
@@ -349,12 +375,14 @@ export interface ReviewScreen {
   title: string;
   summary: string;
   question: string;
-  options: Array<{ id: string; label: string; then: string; suggested?: boolean }>;
+  /** `memberId`: choosing it answers "who is this" with that organisation. */
+  options: Array<{ id: string; label: string; then: string; suggested?: boolean; memberId?: string }>;
   ask: Array<{ point: string; source: Source | null }>;
   lined: Lined;
 }
 
 const brl = (n: number) => `R$ ${Math.round(n).toLocaleString('pt-BR')}`;
+const OFF = { id: 'off', label: 'Tem algo errado', then: 'Corrija aqui mesmo, ou diga o quê. Sem correção, o projeto fica fora dos relatórios.' };
 
 /** Every number a summary may contain: only ones the checked reading or the platform holds. */
 export function knownNumbers(l: Lined): number[] {
@@ -409,7 +437,18 @@ export function reviewScreen(l: Lined, files: CallFileText[], words?: Words | nu
     question: `“${l.overlap!.name}”, no projeto do ${callLabel}, é o que ${base.title} planejou na plataforma (${l.platform!.solutionLabel?.toLowerCase()})?`,
     options: [
       { id: 'same', label: `Sim, é o mesmo: ${l.overlap!.name}`, then: `Fica como um projeto só, com os dois valores lado a lado, contado uma vez.${restLine}`, suggested: true },
-      { id: 'off', label: 'Não, ou tem algo errado', then: 'Diga o quê em poucas palavras. Nada é salvo para esta organização por enquanto.' },
+      { ...OFF, label: 'Não, ou tem algo errado' },
+    ],
+  };
+  if (l.relation === 'unknown-org' && l.likely) return {
+    ...base, kind: 'who',
+    summary: `O ${callLabel} escreve “${p.organisation.name}”. Na rede há ${l.likely.orgName}, com nome quase igual${l.likely.sameArea ? ` e no mesmo bairro (${l.likely.sameArea})` : ''}.`,
+    question: `“${p.organisation.name}” é ${l.likely.orgName}?`,
+    options: [
+      { id: 'likely', memberId: l.likely.memberId, label: `Sim, é ${l.likely.orgName}`, then: 'O projeto passa a aparecer nela, e este nome não é perguntado de novo.', suggested: true },
+      { id: 'member', label: 'É outra organização da rede', then: 'Escolha qual.' },
+      { id: 'outside', label: 'Não é da rede', then: 'Fica como projeto da rede sem organização na plataforma.' },
+      { id: 'unsure', label: 'Não sei', then: 'Fica sem correspondência, visível, até alguém saber.' },
     ],
   };
   if (l.relation === 'unknown-org') return {
@@ -431,9 +470,11 @@ export function reviewScreen(l: Lined, files: CallFileText[], words?: Words | nu
       { id: 'platform', label: `Só ${platformThing.toLowerCase()} (já na plataforma)`, then: `O projeto do ${callLabel} fica guardado, fora do portfólio.` },
       { id: 'file', label: `Só “${p.title}” (novo · ${callLabel})`, then: 'A proposta da plataforma continua lá, fora do portfólio.' },
       { id: 'ask', label: 'Perguntar à organização antes', then: 'Fica em aberto até a resposta.' },
+      OFF,
     ] : [
       { id: 'file', label: 'Sim', then: `Aparece na organização, marcado como novo · ${callLabel}.`, suggested: true },
       { id: 'ask', label: 'Perguntar à organização antes', then: 'Fica em aberto até a resposta.' },
+      OFF,
     ],
   };
 }
@@ -456,8 +497,118 @@ export interface CallReading {
 // Nothing here is written anywhere — the outcome is rebuilt on every read, so
 // removing a call removes all of it and a changed answer changes it at once.
 
-export interface AnswerLike { choice: string; note?: string; memberId?: string | null; ask?: number[] }
+export interface AnswerLike {
+  choice: string; note?: string; memberId?: string | null; ask?: number[];
+  /** What the reading said when this was answered (`factsOf`): another reading of other facts asks again. */
+  facts?: string;
+  /** `fix:<project>` — what a coordinator corrected. */
+  fix?: Fix;
+  /** `add:<id>` — a project the reading missed. */
+  project?: AddedProject;
+  /** `reply:<project>:<point>` — the question, with the organisation's answer in `note`. */
+  point?: string; projectKey?: string;
+  by?: string; at?: string;
+}
 export type Answers = Record<string, AnswerLike | undefined>;
+
+// ── what a coordinator corrects, adds and records ────────────────────────────
+// Kept beside the reading, never in it: the files still say what they say, and
+// a new reading of the same facts keeps every correction.
+
+export interface AddedPart { name: string; natureBased: boolean; amount: number | null; size?: string | null }
+export interface Fix {
+  /** One right total, replacing every total the files state. */
+  total?: number | null;
+  place?: string | null;
+  /** By `partKey`: taken out, or given another amount. */
+  parts?: Record<string, { out?: boolean; amount?: number | null }>;
+  added?: AddedPart[];
+}
+export interface AddedProject { memberId: string; title: string; summary: string; place?: string | null; total?: number | null; parts: AddedPart[] }
+
+const BY_COORDINATION: Source = { fileId: 'coordenacao', filename: 'informado pela coordenação', quote: '' };
+/** A part is found again by its name and the amount the files give it, so a correction never lands on another part. */
+export const partKey = (i: CallItem) => `${nameKey(i.name)}|${i.byCoordination && !i.byCoordination.added ? i.byCoordination.was ?? '' : i.amount ?? ''}`;
+
+/** What a project's answer rests on. Other budget lines vary from one reading to the next and decide nothing, so they are left out. */
+export function factsOf(p: CallProject): string {
+  const nums = (xs: Array<number | null>) => Array.from(new Set(xs.filter((x): x is number => x != null))).sort((a, b) => a - b).join(',');
+  const nb = p.items.filter(i => isNatureBased(i.kind) && !i.group && !isGenericLine(i));
+  return [aliasKey(p.organisation.name), nums(p.totals.map(t => t.amount)), nums(nb.map(i => i.amount)), Array.from(new Set(nb.map(i => i.solutionId).filter(Boolean))).sort().join(',')].join('#');
+}
+
+const addedItem = (a: AddedPart): CallItem => ({
+  name: a.name, technique: a.name, kind: a.natureBased ? 'sbn' : 'outro', group: false, amount: a.amount, size: a.size ?? null,
+  solutionId: matchSolutionName(a.name).solutionId, source: BY_COORDINATION, byCoordination: { was: null, added: true },
+});
+
+export function applyFix(p: CallProject, fix: Fix | undefined): CallProject {
+  if (!fix) return p;
+  return {
+    ...p,
+    totals: fix.total ? [{ amount: fix.total, source: BY_COORDINATION }] : p.totals,
+    place: fix.place?.trim() ? { value: fix.place.trim(), source: BY_COORDINATION } : p.place,
+    items: [
+      ...p.items.filter(i => !fix.parts?.[partKey(i)]?.out).map(i => {
+        const f = fix.parts?.[partKey(i)];
+        return f && f.amount !== undefined && f.amount !== i.amount ? { ...i, amount: f.amount, byCoordination: { was: i.amount } } : i;
+      }),
+      ...(fix.added ?? []).map(addedItem),
+    ],
+  };
+}
+
+/** The call's projects as the coordination left them: the reading, corrected, and the projects it missed. */
+export function projectsOf(reading: CallProject[], answers: Answers): CallProject[] {
+  const added = Object.entries(answers).filter(([k, a]) => k.startsWith('add:') && a?.choice === 'add' && a.project).map(([k, a]): CallProject => {
+    const x = a!.project!;
+    return {
+      key: k, addedFor: x.memberId, organisation: { name: x.title, source: BY_COORDINATION }, legalId: null, title: x.title, summary: x.summary,
+      place: x.place?.trim() ? { value: x.place.trim(), source: BY_COORDINATION } : null,
+      totals: x.total ? [{ amount: x.total, source: BY_COORDINATION }] : [], items: x.parts.map(addedItem), land: null, cobenefits: [], dropped: [],
+    };
+  });
+  return [...reading.map(p => applyFix(p, answers[`fix:${p.key}`]?.fix)), ...added];
+}
+
+/** An answer about facts that changed since is not an answer any more: the screen opens again. */
+export function isStale(p: CallProject, reading: CallProject[], a: AnswerLike | undefined): boolean {
+  const read = reading.find(x => x.key === p.key);
+  return !!a?.facts && !!read && a.facts !== factsOf(read);
+}
+/**
+ * A correction names its part as the files wrote it. When a new reading writes
+ * the part another way the correction lands on nothing, and a part somebody
+ * took out would quietly come back: that project is asked again.
+ */
+const landsOn = (p: CallProject, key: string) => p.items.some(i => partKey(i) === key);
+export const lostFix = (read: CallProject | undefined, fix: Fix | undefined): string[] => !read || !fix?.parts ? [] : Object.keys(fix.parts).filter(k => !landsOn(read, k));
+
+/**
+ * A project is keyed by its organisation and title as written, and a title is
+ * the model's wording: the same project can come back under another key. When an
+ * organisation has exactly one project before and after, its answers follow it.
+ */
+export function carryAnswers<A extends AnswerLike>(before: CallProject[], after: CallProject[], answers: Record<string, A>): Record<string, A> {
+  const only = (xs: CallProject[], p: CallProject) => { const m = xs.filter(x => aliasKey(x.organisation.name) === aliasKey(p.organisation.name)); return m.length === 1 ? m[0] : null; };
+  const moved = new Map<string, string>();
+  for (const p of before) {
+    const now = only(before, p) && only(after, p);
+    if (now && now.key !== p.key && !after.some(x => x.key === p.key)) moved.set(p.key, now.key);
+  }
+  if (!moved.size) return answers;
+  return Object.fromEntries(Object.entries(answers).map(([k, a]) => {
+    const [, prefix = '', rest] = /^(who:|fix:|reply:)?([\s\S]*)$/.exec(k)!;
+    const from = prefix === 'reply:' ? a.projectKey ?? '' : rest;
+    const to = moved.get(from);
+    return to ? [`${prefix}${to}${rest.slice(from.length)}`, { ...a, ...(a.projectKey ? { projectKey: to } : {}) }] : [k, a];
+  }));
+}
+export const replyKey = (projectKey: string, point: string) => `reply:${projectKey}:${nameKey(point).slice(0, 120)}`;
+export interface Reply { projectKey: string; point: string; answer: string; by: string | null; at: string | null }
+export const repliesFor = (projectKey: string, answers: Answers): Reply[] =>
+  Object.entries(answers).filter(([k, a]) => k.startsWith('reply:') && a?.projectKey === projectKey && a.choice === 'reply' && a.point && a.note?.trim())
+    .map(([, a]) => ({ projectKey, point: a!.point!, answer: a!.note!.trim(), by: a!.by ?? null, at: a!.at ?? null }));
 
 /** A name a coordinator said belongs to an organisation of the network: remembered for every later call. */
 export type Aliases = Record<string, string>;
@@ -476,7 +627,7 @@ export function aliasesFrom(calls: Array<{ projects: CallProject[]; answers: Ans
 /** Line a project up, after what people said about who it belongs to. A name is never guessed; it is matched or it was answered. */
 export function lineUpKnown(project: CallProject, platform: PlatformProposal[], answers: Answers = {}, aliases: Aliases = {}): Lined {
   const said = answers[`who:${project.key}`];
-  const to = (said?.choice === 'member' && said.memberId) || (!said && aliases[aliasKey(project.organisation.name)]) || null;
+  const to = project.addedFor || (said?.choice === 'member' && said.memberId) || (!said && aliases[aliasKey(project.organisation.name)]) || null;
   const own = to ? platform.find(p => p.memberId === to) : null;
   return own ? lineUp({ ...project, organisation: { ...project.organisation, name: own.orgName } }, platform) : lineUp(project, platform);
 }
@@ -507,14 +658,33 @@ export interface OutcomeRow {
   /** The part that is the platform's solution, with its own price. */
   shared: { name: string; amount: number | null; price: 'inside' | 'outside' | null } | null;
   projectKey: string | null;
+  /** Why a project of the call is not counted, and the screen that settles it. */
+  pending: { why: Pending; key: string } | null;
 }
+export type Pending =
+  /** Nobody said which organisation this is. */
+  | 'who'
+  /** Its screen has no answer. */
+  | 'unanswered'
+  /** The files changed since the answer. */
+  | 'changed'
+  /** Parked until the organisation answers. */
+  | 'ask'
+  /** Something is wrong, and nobody corrected it yet. */
+  | 'off'
+  /** Left out by a coordinator's choice, which can be changed. */
+  | 'left-out'
+  /** Said to be of an organisation outside the network. */
+  | 'outside';
 export interface OutcomeOrg {
   memberId: string | null;
   orgName: string;
   /** False for an organisation the call names that is not of the network (or not yet known to be). */
   inNetwork: boolean;
   rows: OutcomeRow[];
-  ask: Array<{ point: string; source: Source | null }>;
+  ask: Array<{ point: string; source: Source | null; projectKey: string }>;
+  /** Questions the organisation already answered, with the answer. */
+  replies: Reply[];
 }
 export interface Outcome {
   orgs: OutcomeOrg[];
@@ -534,29 +704,33 @@ export function askedOf(l: Lined, fileChoice: string | undefined): { low: number
 }
 
 export function outcomeOf(
-  projects: CallProject[], platform: PlatformProposal[], answers: Answers,
+  reading: CallProject[], platform: PlatformProposal[], answers: Answers,
   opts: { files?: CallFileText[]; words?: Record<string, Words>; callLabel?: string; aliases?: Aliases } = {},
 ): Outcome {
   const fileChoice = answers.__file__?.choice;
+  const projects = projectsOf(reading, answers);
   const byOrg = new Map<string, OutcomeOrg>();
   const org = (memberId: string | null, orgName: string, inNetwork: boolean) => {
     const k = memberId ?? `x:${aliasKey(orgName)}`;
-    if (!byOrg.has(k)) byOrg.set(k, { memberId, orgName, inNetwork, rows: [], ask: [] });
+    if (!byOrg.has(k)) byOrg.set(k, { memberId, orgName, inNetwork, rows: [], ask: [], replies: [] });
     return byOrg.get(k)!;
   };
   const platformRow = (p: PlatformProposal, state: RowState): OutcomeRow => ({
     title: p.solutionLabel ?? '', origin: 'platform', state, note: null,
     platform: p.budget ? { label: p.solutionLabel, ...p.budget } : { label: p.solutionLabel, low: 0, high: 0 },
-    asked: null, natureBased: null, natureBasedUnpriced: [], shared: null, projectKey: null,
+    asked: null, natureBased: null, natureBasedUnpriced: [], shared: null, projectKey: null, pending: null,
   });
   const touched = new Set<string>();
 
   for (const p of projects) {
     const l = lineUpKnown(p, platform, answers, opts.aliases);
-    const a = answers[p.key];
+    const stale = isStale(p, reading, answers[p.key]) || lostFix(reading.find(x => x.key === p.key), answers[`fix:${p.key}`]?.fix).length > 0;
+    const a = stale ? undefined : answers[p.key];
     const who = answers[`who:${p.key}`];
     const o = org(l.memberId, l.platform?.orgName ?? p.organisation.name, !!l.memberId);
-    const callRow = (state: RowState, origin: 'call' | 'both'): OutcomeRow => ({
+    const why: Pending = stale ? 'changed' : a?.choice === 'ask' ? 'ask' : a?.choice === 'off' ? 'off' : 'unanswered';
+    const callRow = (state: RowState, origin: 'call' | 'both', pend: Pending | null = state === 'in' ? null : state === 'out' ? 'left-out' : why, key = p.key): OutcomeRow => ({
+      pending: pend ? { why: pend, key } : null,
       title: p.title, origin, state, note: a?.choice === 'off' ? (a.note ?? null) : null,
       platform: origin === 'both' && l.platform ? { label: l.platform.solutionLabel, low: l.platform.budget?.low ?? 0, high: l.platform.budget?.high ?? 0 } : null,
       asked: askedOf(l, fileChoice), natureBased: l.priced > 0 ? l.natureBased : null, natureBasedUnpriced: l.natureBasedUnpriced,
@@ -565,27 +739,34 @@ export function outcomeOf(
     });
     if (l.memberId) touched.add(l.memberId);
 
-    if (l.relation === 'unknown-org') {
+    if (p.addedFor) {
+      if (l.relation === 'different') o.rows.push(platformRow(l.platform!, 'in'));
+      o.rows.push(callRow('in', l.overlap ? 'both' : 'call'));
+    } else if (l.relation === 'unknown-org') {
       // Said to be outside the network: a project of the call, on record. Unsure or unanswered: open.
-      o.rows.push(callRow(who?.choice === 'outside' ? 'in' : 'open', 'call'));
+      o.rows.push(callRow(who?.choice === 'outside' ? 'in' : 'open', 'call', who?.choice === 'outside' ? 'outside' : 'who', `who:${p.key}`));
     } else if (l.relation === 'overlap') {
       o.rows.push(callRow(a?.choice === 'same' ? 'in' : a?.choice === 'off' ? 'off' : 'open', 'both'));
     } else if (l.relation === 'different') {
       const c = a?.choice;
       o.rows.push(platformRow(l.platform!, c === 'file' ? 'out' : c === 'both' || c === 'platform' ? 'in' : 'open'));
-      o.rows.push(callRow(c === 'platform' ? 'out' : c === 'both' || c === 'file' ? 'in' : 'open', 'call'));
+      o.rows.push(callRow(c === 'platform' ? 'out' : c === 'both' || c === 'file' ? 'in' : c === 'off' ? 'off' : 'open', 'call'));
     } else {
-      o.rows.push(callRow(a?.choice === 'file' ? 'in' : 'open', 'call'));
+      o.rows.push(callRow(a?.choice === 'file' ? 'in' : a?.choice === 'off' ? 'off' : 'open', 'call'));
     }
 
     // What was kept to ask the organisation: only from screens somebody answered.
     const kept = [answers[p.key], who].filter(Boolean) as AnswerLike[];
+    const wanted: Array<{ point: string; source: Source | null }> = [];
     if (kept.length && opts.files) {
       const screen = reviewScreen(l, opts.files, opts.words?.[p.key], opts.callLabel);
       const idx = new Set(kept.flatMap(k => k.ask ?? []));
-      screen.ask.forEach((q, i) => { if (idx.has(i) && !o.ask.some(x => x.point === q.point)) o.ask.push(q); });
-      if (a?.choice === 'ask') o.ask.unshift({ point: screen.question, source: null });
+      screen.ask.forEach((q, i) => { if (idx.has(i)) wanted.push(q); });
+      if (a?.choice === 'ask') wanted.unshift({ point: screen.question, source: null });
     }
+    // A question that was answered leaves the list, and its answer stays — also when a later reading words it another way.
+    for (const q of wanted) if (!answers[replyKey(p.key, q.point)]?.note?.trim() && !o.ask.some(x => x.point === q.point)) o.ask.push({ ...q, projectKey: p.key });
+    o.replies.push(...repliesFor(p.key, answers));
   }
   // Organisations the call does not mention keep what they have.
   for (const p of platform) if (!touched.has(p.memberId) && p.solutionId) org(p.memberId, p.orgName, true).rows.push(platformRow(p, 'in'));

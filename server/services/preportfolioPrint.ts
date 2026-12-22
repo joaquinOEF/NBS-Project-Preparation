@@ -16,6 +16,7 @@
 import { projectCard, HORIZON_LABEL, HORIZON_ORDER, ALWAYS_OUTSIDE_PT, OUTSIDE_LABEL_PT, type PortfolioOrg, type ProjectCard } from '@shared/preportfolio';
 import type { Prenote } from '@shared/e4-prenote';
 import { esc, md, printShell } from './printShell';
+import { PENDING_PT, settleUrl, type LeftOut } from '@shared/call-context';
 import { staticMapForPoints } from '@shared/org-profile';
 
 // The light basemap the coordinator's map uses: ground, then place names —
@@ -60,6 +61,8 @@ export function renderPreportfolioHtml(input: {
   groups: PrintGroup[];
   orgs: PortfolioOrg[];
   prenotes: Map<string, Prenote>;
+  /** Projects of funding applications that are not in these pages, and why. */
+  callsLeftOut?: LeftOut[];
 }): string {
   const { groups, orgs, prenotes } = input;
   const cards = groups.map(g => ({ g, c: projectCard(g.memberIds, orgs, 'pt') }));
@@ -86,7 +89,8 @@ export function renderPreportfolioHtml(input: {
     <table class="index"><thead><tr><th>Projeto</th><th>Organizações</th><th>Estimativa</th><th>Quando</th></tr></thead><tbody>
       ${cards.map(({ g, c }, i) => `<tr><td>${i + 1}. ${esc(g.title || g.narrative?.title || c.reason)}</td><td>${esc(c.orgNames.join(', '))}</td><td>${c.budget ? esc(`${brl(c.budget.low)}–${brl(c.budget.high)}`) : '—'}</td><td>${esc(c.horizonLabel)}</td></tr>`).join('')}
     </tbody></table>
-    <p class="outside"><strong>O que a soma inclui:</strong> a obra, ao preço de referência de cada ficha, e os estudos que têm preço publicado. <strong>Fica fora</strong> — por não haver preço publicado para a escala comunitária, e não por valer zero: ${esc([...ALWAYS_OUTSIDE_PT, ...outsideOf(cards.map(x => x.c))].join('; '))}.</p>
+    <p class="outside"><strong>O que a soma inclui:</strong> a obra, ao preço de referência de cada ficha, e os estudos que têm preço publicado. <strong>Fica fora</strong> — por não haver preço publicado para a escala comunitária, e não por valer zero: ${esc([...ALWAYS_OUTSIDE_PT, ...outsideOf(cards.map(x => x.c))].join('; '))}.${cards.some(x => x.c.memberIds.some(id => orgs.find(o => o.memberId === id)?.calls?.length)) ? ' O que foi pedido em editais aparece marcado em cada organização e também não entra na soma.' : ''}</p>
+    ${input.callsLeftOut?.length ? `<p class="outside noprint"><strong>Projetos de editais que não estão aqui:</strong> ${input.callsLeftOut.map(x => `${esc(x.orgName)}, “${esc(x.title)}” (${esc(PENDING_PT[x.why])}, <a href="${esc(settleUrl(x))}">abrir a tela</a>)`).join('; ')}.</p>` : ''}
   </section>`;
 
   const pages = cards.map(({ g, c }, i) => {
@@ -104,7 +108,7 @@ export function renderPreportfolioHtml(input: {
         <td>${o.budget ? esc(`${brl(o.budget.low)}–${brl(o.budget.high)}`) : 'a estimar'}</td>
         <td>${esc(HORIZON_LABEL[o.horizon].pt)}${o.horizonWhy.length ? `<span class="sub">${esc(o.horizonWhy.join('; '))}</span>` : ''}</td>
         <td>${o.visited ? 'visita ✓' : 'sem visita'}${p ? `<span class="sub">${esc(p.status)}</span>` : ''}</td>
-      </tr>`;
+      </tr>${(o.calls ?? []).map(x => `<tr class="call"><td colspan="5"><strong>${esc(x.label)}</strong> (fora da soma): “${esc(x.title)}”${x.asked ? ` · ${esc(x.asked)} pedidos, ainda não aprovados` : ''}<span class="sub">${x.nature.length ? `Baseado na natureza: ${esc(x.nature.join(', '))}` : 'Nenhuma parte baseada na natureza'}${x.corrected ? ' · corrigido pela coordenação' : ''}</span></td></tr>`).join('')}`;
     }).join('');
     return `
   <section class="project">
