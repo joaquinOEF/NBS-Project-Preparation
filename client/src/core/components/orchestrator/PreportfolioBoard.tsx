@@ -344,7 +344,7 @@ export function PreportfolioBoard({ cohortSlug, onConfirmed }: { cohortSlug: str
       )}
       {board.changed.length > 0 && !board.generation?.running && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900 dark:bg-amber-950/30 dark:text-amber-200" data-testid="preportfolio-changed">
-          {t('orchestrator.preportfolio.changed', { defaultValue: '{{n}} proposta(s) inicial(is) mudaram desde a geração: {{names}}.', n: board.changed.length, names: board.changed.map(nameOf).join(', ') })}
+          {t('orchestrator.preportfolio.changed', { defaultValue: '{{count}} propostas iniciais mudaram desde a geração: {{names}}.', count: board.changed.length, names: board.changed.map(nameOf).join(', ') })}
           <button type="button" onClick={refresh} className="rounded-md bg-amber-700 px-2 py-0.5 text-[12px] font-semibold text-white" data-testid="preportfolio-refresh">
             {t('orchestrator.preportfolio.refresh', { defaultValue: 'Atualizar' })}
           </button>

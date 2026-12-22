@@ -439,7 +439,9 @@
       "generatedAt": "Generated on {{when}}",
       "regenerate": "Generate again",
       "regenerateRun": "Generate again with these options",
-      "changed": "{{n}} initial proposal(s), or the call project beside them, changed since it was generated: {{names}}.",
+      "changed": "{{count}} initial proposals, or the call project beside them, changed since it was generated: {{names}}.",
+      "changed_one": "1 initial proposal, or the call project beside it, changed since it was generated: {{names}}.",
+      "changed_other": "{{count}} initial proposals, or the call project beside them, changed since it was generated: {{names}}.",
       "refresh": "Update"
     },
     "support": {
