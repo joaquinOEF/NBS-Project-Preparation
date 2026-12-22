@@ -48,10 +48,14 @@ test.describe('COUGAR — close workshop', () => {
 
     // Close W2 — the button lives on the expanded Open row; two-step confirm.
     // Opening it made it THE open encontro, so it is expanded already.
+    // The row also expands by itself when its state changes, and a click landing
+    // at that moment closes it again: retry until the button is there.
     const t1 = page.getByTestId('workshop-toggle-1');
-    if ((await t1.getAttribute('aria-expanded')) !== 'true') await t1.click();
     const closeBtn = page.getByTestId('button-close-workshop-1');
-    await expect(closeBtn).toBeVisible();
+    await expect(async () => {
+      if ((await t1.getAttribute('aria-expanded')) !== 'true') await t1.click();
+      await expect(closeBtn).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 15_000 });
     await closeBtn.click(); // arm
     await expect(closeBtn).toContainText(/again|de novo/i);
     await closeBtn.click(); // confirm
