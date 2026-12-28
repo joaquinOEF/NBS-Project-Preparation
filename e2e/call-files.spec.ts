@@ -283,4 +283,38 @@ test.describe("a call's files — from upload to what the answers add up to", ()
     expect((await ctx.request.delete(`/api/cohort/${theirs.coordinatorSlug}/call-files/${callId}`)).status()).toBe(404);
     await ctx.close();
   });
+
+  test('the overview is there as soon as the files are read, and it can be taken away', async ({ page, browser }) => {
+    const api = new TestApi(page.request);
+    test.skip(!(await api.ping()).fakeModel, 'needs the fake model');
+    const cohort = (await api.createCohort(`Visão ${randomUUID().slice(0, 6)}`)).cohort;
+    await api.createCoordinator({ email: `visao-${randomUUID()}@e2e.test`, password: 'pw-123456', cohortId: cohort.id });
+    for (const orgName of ['Associação Aurora', 'Instituto Quatro Ventos']) await api.inviteMember(cohort.id, { orgName, neighborhood: 'Centro', withSession: true });
+    const base = `/api/cohort/${cohort.coordinatorSlug}/call-files`;
+    const text = `Projetos previstos: 9\nCada projeto apresenta: autorização de uso do terreno\n\n${SHEET.replace('- Jardim de chuva', 'Prazo: 12 meses\nPessoas: 40 moradores\nEntrega: 3 canteiros\n- Jardim de chuva')}`;
+    const callId = (await (await page.request.post(base, { multipart: { label: 'Fundo Visão', files: upload('candidatura.txt', text) } })).json()).call.id;
+    await expect.poll(async () => (await page.request.get(`${base}/${callId}/overview`)).status(), { timeout: 30_000 }).toBe(200);
+    const { overview: o } = await (await page.request.get(`${base}/${callId}/overview?lang=en`)).json();
+    expect(o).toMatchObject({ detailed: true, promised: { count: 9 }, asked: { low: 1600000, high: 1600000 } });
+    expect(o.requirements[0].text).toBe('autorização de uso do terreno');
+    expect(o.projects[0].details.map((d: any) => [d.kind, d.number])).toEqual([['prazo', 12], ['pessoas', 40], ['entrega', 3]]);
+    expect(o.others.map((x: any) => x.orgName)).toEqual(['Instituto Quatro Ventos']);
+
+    const xlsx = await page.request.get(`${base}/${callId}/overview.xlsx`);
+    expect(xlsx.headers()['content-disposition']).toContain('projetos-fundo-visao.xlsx');
+    const ExcelJS = (await import('exceljs')).default; const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await xlsx.body() as any);
+    expect(wb.worksheets.map(w => w.name)).toEqual(['Projetos', 'Valores por arquivo', 'Partes e orçamento', 'Prazo, pessoas, entregas', 'Pontos em aberto', 'Sobre a candidatura']);
+    expect(wb.worksheets[0].rowCount).toBe(4);
+
+    const all = await (await page.request.get(`${base}/${callId}/overview/print`)).text();
+    expect(all).toContain('Quintal que Bebe a Chuva'); expect(all).toContain('Telhado vivo');
+    const one = await (await page.request.get(`${base}/${callId}/overview/print?project=${encodeURIComponent(o.projects[0].key)}`)).text();
+    expect(one).toContain('Quintal que Bebe a Chuva'); expect(one).not.toContain('Telhado vivo');
+    expect((await page.request.get(`${base}/${callId}/overview/print?project=nada`)).status()).toBe(404);
+
+    // Nobody without this network's account gets any of the three.
+    const other = await browser.newContext();
+    for (const path of ['overview', 'overview.xlsx', 'overview/print']) expect((await other.request.get(`${base}/${callId}/${path}`)).ok(), path).toBe(false);
+    await other.close();
+  });
 });

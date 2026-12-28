@@ -161,6 +161,34 @@ layout by string rules, so everything after the model runs for real).
 `scripts/call-file-read.ts` runs the real passes over real files by hand and
 prints each pass's timings.
 
+## The overview: everything on one page, before any answer
+
+`shared/call-overview.ts` (pure) builds what a coordinator gets as soon as the
+files are read: every project with its amount, duration, people, deliverables,
+steps, parts, land and what the platform adds, and where the files disagree.
+It states what is written and where. It never says which value is right, who
+should settle it or in what order to work, and answering the review is not
+needed to see it or take it away. Answers and corrections given show up in it.
+
+- `GET …/call-files/:callId/overview?lang=` is the data; `…/overview.xlsx` is a
+  workbook (one row per project, then every value with its file and passage);
+  `…/overview/print[?project=]` is the page to print, whole or one project.
+- **Findings** are arithmetic, no model: a project's stated total against what
+  another file's lines add up to for that organisation (`namedMoney`, from the
+  part of the file that names it most, two lines at least), an organisation not
+  found in a file that prices most of the others, one project with two totals,
+  no document for the land.
+- The sum is shown as a sum ("as 17 linhas que citam X somam"), never as a
+  total somebody wrote. Two projects of one organisation get none: the file
+  does not say which line is whose.
+- **Details** (`callFileDetails`, pass 2b) are read separately from the
+  project, on Sonnet at low effort, so a failure costs the duration and the
+  people and never the project. Same rule: the passage is in a file and holds
+  every number the text states (`verifyDetails`). A reading made before it
+  existed has none, and `detailed: false` says so.
+- `promised` and `requirements` come from pass 1: how many projects the
+  application plans, and what it asks of each.
+
 ## Correcting, adding, recording an answer
 
 Nothing a coordinator decides is final, and nothing left out is out of sight.
