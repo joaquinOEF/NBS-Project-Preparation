@@ -58,6 +58,7 @@ import { benefitFor } from './w3-benefits';
 import { studyCostLine } from './w3-studies';
 import { scaleStatement, type ScaleStatement } from './w3-scale';
 import { buildRoadmap, reportLabel, type RoadmapStep } from './w3-roadmap';
+import { peopleText, wasFunded } from './org-answers';
 import { cboFieldEnumOptions, readableNotes } from './cbo-field-catalog';
 import { siteLabel } from './site-name';
 
@@ -521,7 +522,7 @@ export function conceptNoteFacts(input: W3Input, lang: Lang = 'pt'): ConceptNote
       ...(has(org.contact_role) ? { contactRole: org.contact_role } : {}),
       ...(has(org.team_size) ? { teamSize: org.team_size } : {}),
       ...(yearsPresent ? { yearsPresent } : {}),
-      fundedBefore: org.prior_project_scale === 'funded' || org.funding_history === 'yes',
+      fundedBefore: wasFunded(org),
       ...(has(org.biggest_project_budget) ? { largestBudget: org.biggest_project_budget } : {}),
       // Their own sentence about what the organisation is for — quoted, never
       // paraphrased, like every other passage they wrote.
@@ -888,7 +889,7 @@ export function buildConceptNote(input: W3Input, lang: Lang = 'pt'): ConceptNote
   const orgBits: string[] = [];
   if (f.org.contact) orgBits.push(pt ? `contato: ${f.org.contact}${f.org.contactRole ? `, ${f.org.contactRole}` : ''}` : `contact: ${f.org.contact}${f.org.contactRole ? `, ${f.org.contactRole}` : ''}`);
   if (f.org.yearsPresent) orgBits.push(pt ? `${f.org.yearsPresent} anos de presença no território` : `${f.org.yearsPresent} years present in the território`);
-  if (f.org.teamSize) orgBits.push(pt ? `${f.org.teamSize} pessoas` : `${f.org.teamSize} people`);
+  if (f.org.teamSize) orgBits.push(peopleText(f.org.teamSize, pt));
   if (f.org.fundedBefore) {
     orgBits.push(
       pt

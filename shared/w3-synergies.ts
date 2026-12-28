@@ -27,6 +27,7 @@
 // the room — and because the validation IS the value of the meeting.
 // ============================================================================
 
+import { knowsNbs, wasFunded } from './org-answers';
 import { NBS_FAMILIAS, getSolution } from './nbs-catalog';
 import { digParagraphs, parseDig } from './w3-dig';
 import { familyOfWorry } from './site-knowledge';
@@ -393,7 +394,7 @@ export function analyseSynergies(all: SynergyMember[]): SynergyAnalysis {
 
   // ── Transversal roles ─────────────────────────────────────────────────────
   const transversal: TransversalRole[] = [];
-  const anchors = members.filter(m => norm(m.nbsExperience) === 'yes' && m.maturityScore >= 6);
+  const anchors = members.filter(m => knowsNbs(m.nbsExperience) && m.maturityScore >= 6);
   if (anchors.length) {
     transversal.push({
       kind: 'technical-anchor',
@@ -401,7 +402,7 @@ export function analyseSynergies(all: SynergyMember[]): SynergyAnalysis {
       notePt: `Experiência prévia com SbN e capacidade de execução consolidada — podem apoiar tecnicamente os outros agrupamentos, mesmo sem local definido: ${listNames(anchors.map(m => m.id), members)}.`,
     });
   }
-  const holders = members.filter(m => /funded|yes/.test(norm(m.fundingScale)));
+  const holders = members.filter(m => wasFunded({ funding_history: m.fundingScale, prior_project_scale: m.fundingScale }));
   if (holders.length) {
     transversal.push({
       kind: 'can-hold-funds',
@@ -656,7 +657,7 @@ export function synergyFactsFrom(sections: CboState['sections']): SynergyFacts {
   const org = (k: string) => f('org_profile', k);
   const matches = fundingMatches({
     ...(org('has_cnpj') ? { hasCnpj: /^(sim|yes)/i.test(org('has_cnpj')) } : {}),
-    hasTrackRecord: org('prior_project_scale') === 'funded' || org('funding_history') === 'yes',
+    hasTrackRecord: wasFunded({ prior_project_scale: org('prior_project_scale'), funding_history: org('funding_history') }),
   }, 'pt');
   const fundingOpen = matches.filter(m => !m.blocked).map(m => m.path.name);
   const fundingBlocked = matches.filter(m => m.blocked).map(m => m.path.name);

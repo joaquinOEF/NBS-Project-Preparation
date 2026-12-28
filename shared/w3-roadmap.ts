@@ -30,6 +30,7 @@ import { sizeOf } from './w3-tests';
 import { scaleStatement } from './w3-scale';
 import { COMPLEXIDADE_LABEL, TIPO_LABEL, getSolution } from './nbs-catalog';
 import { getSolutionFicha } from './nbs-solution-fichas';
+import { hasCnpj, peopleText, wasFunded } from './org-answers';
 import { cboFieldEnumOptions } from './cbo-field-catalog';
 import { siteLabel } from './site-name';
 
@@ -238,9 +239,9 @@ export function buildRoadmap(
   if (has(org.mission_summary)) bits.push(org.mission_summary!);
   const facts: string[] = [];
   if (has(founded)) facts.push(pt ? `atua desde ${founded}` : `active since ${founded}`);
-  if (has(team)) facts.push(pt ? `${team} pessoas` : `${team} people`);
-  if (org.has_cnpj === 'yes') facts.push(pt ? 'com CNPJ' : 'with a CNPJ');
-  if (org.prior_project_scale === 'funded' || org.funding_history === 'yes') {
+  if (has(team)) facts.push(peopleText(String(team), pt));
+  if (hasCnpj(org.has_cnpj)) facts.push(pt ? 'com CNPJ' : 'with a CNPJ');
+  if (wasFunded(org)) {
     facts.push(
       has(org.biggest_project_budget)
         ? (pt ? `já executou projeto financiado (maior: ${org.biggest_project_budget})` : `has delivered a funded project (largest: ${org.biggest_project_budget})`)

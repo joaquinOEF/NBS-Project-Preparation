@@ -4,6 +4,7 @@ import { guaibaLineAt, officialHazardFactsFor } from './officialHazardFacts';
 import { hazardAtPin } from './sgbPointHazard';
 import { censusForSite } from './censusContext';
 import { healSite } from './siteHealing';
+import { wasFunded } from '@shared/org-answers';
 import { placeKey } from '@shared/site-of-record';
 import { suggestionsFor } from './e4Suggestions';
 import { searchCityDocs } from './cityDocs';
@@ -4231,7 +4232,7 @@ async function runW3AdvisorInner(cboId: string): Promise<void> {
         worry: v(site, 'site_worry'),
         areaM2: Number(v(site, 'site_area_m2')) || 0,
         siteStory: v(site, 'site_story'),
-        hasFundingHistory: v(org, 'prior_project_scale') === 'funded' || v(org, 'funding_history') === 'yes',
+        hasFundingHistory: wasFunded({ prior_project_scale: v(org, 'prior_project_scale'), funding_history: v(org, 'funding_history') }),
         needsStudy: false,
       },
       // ⚠️ The cohort layer, as COUNTS and nothing else. It is the only input
