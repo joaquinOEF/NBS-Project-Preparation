@@ -27,8 +27,17 @@ export const CHIP_REPEAT_MS = 1000;
  * @param now          the current time
  * @param shownAt      when this question's chips appeared
  * @param lastAnswerAt when the previous answer was sent (0 = never)
+ * @param scale        1 in the product; the e2e suite shortens it (guardScale)
  */
-export function chipArmDelay(now: number, shownAt: number, lastAnswerAt: number): number {
-  const armAt = Math.max(shownAt + CHIP_ARM_MS, lastAnswerAt ? lastAnswerAt + CHIP_REPEAT_MS : 0);
+export function chipArmDelay(now: number, shownAt: number, lastAnswerAt: number, scale = 1): number {
+  const armAt = Math.max(shownAt + CHIP_ARM_MS * scale, lastAnswerAt ? lastAnswerAt + CHIP_REPEAT_MS * scale : 0);
   return Math.max(0, armAt - now);
+}
+
+/** The e2e suite answers hundreds of questions; it asks for a shorter guard (playwright.config.ts). Never longer, and 1 for everybody else. */
+export function guardScale(): number {
+  try {
+    const v = localStorage.getItem('e2e-chip-guard');
+    return v && Number(v) >= 0 && Number(v) <= 1 ? Number(v) : 1;
+  } catch { return 1; }
 }

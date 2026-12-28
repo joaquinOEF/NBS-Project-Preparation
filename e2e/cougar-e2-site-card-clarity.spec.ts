@@ -80,6 +80,9 @@ test.describe('COUGAR — E2 site card confirms the place, not the risk', () => 
     test.setTimeout(120_000);
     const api = new TestApi(request);
     test.skip(!(await api.ping()).fakeModel, 'needs the fake model');
+    // The suite reaches no outside site (playwright.config.ts): a stand-in tile.
+    const tile = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    await page.route(/arcgisonline\.com/, r => r.fulfill({ contentType: 'image/png', body: tile }));
     await toSiteCard(page, request);
 
     // The thumbnail is the only way to answer "is the pin on the right block?".

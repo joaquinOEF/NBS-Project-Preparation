@@ -38,7 +38,8 @@ async function twoQuestions(page: Page, request: APIRequestContext) {
 }
 
 test.describe('CBO — the chip guard', () => {
-  test.use({ locale: 'pt-BR' });
+  // The real guard, not the short one the suite uses.
+  test.use({ locale: 'pt-BR', storageState: { cookies: [], origins: [] } });
 
   test('the arming delay is one constant, and the repeat window extends it', () => {
     expect(chipArmDelay(1000, 1000, 0)).toBe(CHIP_ARM_MS);

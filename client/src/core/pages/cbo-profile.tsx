@@ -90,7 +90,7 @@ import { CboPrenoteCard } from '@/core/components/cbo/CboPrenoteCard';
 import { CboProjectNote } from '@/core/components/cbo/CboProjectNote';
 import type { WorkshopConfig } from '@shared/cohort-schema';
 import { localizedWorkshopName } from '@/lib/workshopHelpers';
-import { chipArmDelay } from '@/core/lib/chip-tap-guard';
+import { chipArmDelay, guardScale } from '@/core/lib/chip-tap-guard';
 
 const MapMicroapp = lazy(() => import('@/core/components/maps/MapMicroapp'));
 const InterventionSelector = lazy(() => import('@/core/components/maps/InterventionSelector'));
@@ -555,7 +555,7 @@ export default function CboProfilePage() {
   const lastAnswerAtRef = useRef(0);
   useEffect(() => {
     if (!questionKey) return;
-    const timer = setTimeout(() => setArmedQuestionKey(questionKey), chipArmDelay(Date.now(), Date.now(), lastAnswerAtRef.current));
+    const timer = setTimeout(() => setArmedQuestionKey(questionKey), chipArmDelay(Date.now(), Date.now(), lastAnswerAtRef.current, guardScale()));
     return () => clearTimeout(timer);
   }, [questionKey]);
 

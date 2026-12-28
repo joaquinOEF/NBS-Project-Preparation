@@ -147,8 +147,12 @@ test.describe('the map lines reach the documents', () => {
 test.describe('the boot warm-up builds the same base without holding the server', () => {
   test('sliced and whole builds give the same search and the same map facts', async () => {
     const q = 'parque linear Arroio Dilúvio';
+    resetCityDocs();
+    resetSiteContext();
+    const t0 = Date.now();
     const wholeHits = searchCityDocs(q, { k: 5 }).map(h => [h.id, h.score]);
     const wholeFacts = siteFacts(-30.03, -51.22);
+    const whole = Date.now() - t0;
     resetCityDocs();
     resetSiteContext();
     let last = Date.now(), worst = 0;
@@ -158,8 +162,9 @@ test.describe('the boot warm-up builds the same base without holding the server'
     clearInterval(iv);
     expect(searchCityDocs(q, { k: 5 }).map(h => [h.id, h.score])).toEqual(wholeHits);
     expect(siteFacts(-30.03, -51.22)).toEqual(wholeFacts);
-    // One go was ~1.4 s here; no single slice should come near it.
-    expect(worst).toBeLessThan(700);
+    // Against the one-go build on the same machine at the same moment (~1.4 s
+    // on a quiet one): a fixed 700 ms failed whenever the computer was busy.
+    expect(worst).toBeLessThan(Math.max(700, whole * 0.6));
   });
 });
 
