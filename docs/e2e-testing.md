@@ -122,7 +122,7 @@ curl -s -XPOST localhost:5000/__test/cbo/$ID/seed-state -H 'content-type: applic
 
 ```bash
 # Deterministic gate (fake model). Needs a DATABASE_URL; the config boots a local
-# dev server on :5050 with the test flags, or set E2E_BASE_URL for a remote target.
+# server on :5050 with the test flags (E2E_DEV=1 = the developer server), or set E2E_BASE_URL for a remote target.
 npm run test:e2e
 npm run test:e2e:ui        # interactive runner (watch it run live, time-travel)
 npm run test:e2e:video     # record a video + full trace for EVERY test
@@ -154,7 +154,34 @@ bash scripts/e2e-local.sh cbo-golden-path  # one spec
 > login UI, orchestrator redirect, live smoke). The HTTP-layer tests (auth-API
 > boundary, cross-cohort isolation, sticky language) have nothing visual to
 > film, but they still record a **trace** you can scrub in the report. Toggles:
-> `E2E_VIDEO=on` / `E2E_TRACE=on` (default: failures only).
+> `E2E_VIDEO=on` / `E2E_TRACE=on`. By default nothing is filmed: a failure keeps
+> its screenshot, and that one test can be run again with video.
+
+### What a run costs, and how to keep it low
+
+The suite used to be the heaviest thing on the computer. Measured on the same 23
+page tests, 28 Dec 2026 (10-core Mac):
+
+| | processor time | waiting | failed |
+|---|---|---|---|
+| source files compiled on the way, six workers, video kept on failure | 276 s | 84 s | 4 |
+| the built app, no video, six workers | 76 s | 30 s | 0 |
+| the built app, no video, three workers | 60 s | 32 s | 0 |
+
+The whole suite on this setup: 1,190 tests in 6 min 8 s, 642 s of processor time
+(under two of ten cores on average), 2.5 GB at its peak.
+
+- **The app is built once** (`scripts/e2e-server.mjs`, about 10 s) and served as
+  plain files. Builds are kept by content in the temporary folder, so a second
+  run, or another worktree on the same code, builds nothing. The four failures
+  were first pages still compiling when the test gave up.
+- **Nothing is filmed** unless `E2E_VIDEO=on`. "Keep on failure" films every
+  test and deletes the film.
+- **Three workers.** The tests mostly wait; more workers cost more and end no sooner.
+- **Name a project.** `npx playwright test` alone runs all three, and `smoke` is
+  a part of `chromium`: 77 tests twice. Use `npm run test:e2e`.
+- **While iterating, run the files you touched**; the whole suite once, before the PR.
+- One suite at a time on one computer.
 
 ```bash
 # Non-gating live-model quality smoke — real agent, loose assertions. Point at a

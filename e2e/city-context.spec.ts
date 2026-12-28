@@ -149,21 +149,23 @@ test.describe('the boot warm-up builds the same base without holding the server'
     const q = 'parque linear Arroio Dilúvio';
     resetCityDocs();
     resetSiteContext();
-    const t0 = Date.now();
+    // Processor time of this process, not the clock: another program on the same
+    // computer cannot make it longer.
+    const spent = () => { const u = process.cpuUsage(); return (u.user + u.system) / 1000; };
+    const t0 = spent();
     const wholeHits = searchCityDocs(q, { k: 5 }).map(h => [h.id, h.score]);
     const wholeFacts = siteFacts(-30.03, -51.22);
-    const whole = Date.now() - t0;
+    const whole = spent() - t0;
     resetCityDocs();
     resetSiteContext();
-    let last = Date.now(), worst = 0;
-    const iv = setInterval(() => { const n = Date.now(); worst = Math.max(worst, n - last); last = n; }, 5);
+    let last = spent(), worst = 0;
+    const iv = setInterval(() => { const n = spent(); worst = Math.max(worst, n - last); last = n; }, 5);
     expect(await warmCityDocs()).toBe(cityPassageCount());
     await warmSiteContext();
     clearInterval(iv);
     expect(searchCityDocs(q, { k: 5 }).map(h => [h.id, h.score])).toEqual(wholeHits);
     expect(siteFacts(-30.03, -51.22)).toEqual(wholeFacts);
-    // Against the one-go build on the same machine at the same moment (~1.4 s
-    // on a quiet one): a fixed 700 ms failed whenever the computer was busy.
+    // Against the one-go build on the same machine (~1.4 s).
     expect(worst).toBeLessThan(Math.max(700, whole * 0.6));
   });
 });
