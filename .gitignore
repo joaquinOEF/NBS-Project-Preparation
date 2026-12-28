@@ -18,6 +18,10 @@ scripts/output/
 # never be committed (they contain PII from real CBO conversations).
 knowledge/runs/cbo-*/
 knowledge/runs/rede-*/
+# Files of a funding application (Projetos → applications): personal data.
+knowledge/runs/edital-*/
+# Whatever the session type, an uploaded original is never source.
+knowledge/runs/*/uploads/
 
 # knowledge/osm/ is deliberately NOT ignored: the OSM reference-layer snapshots
 # are committed so they ship with the deploy (Replit autoscale disks are
