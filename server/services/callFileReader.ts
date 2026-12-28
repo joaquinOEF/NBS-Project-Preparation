@@ -16,6 +16,7 @@
 // prompts carry UNTRUSTED_RULE: an application that addresses the reader does
 // not get to instruct it.
 
+import { dropInlineImages } from './fileExtract';
 import type { z } from 'zod';
 import { createStructured, structuredProvider } from './structuredModel';
 import { withBudget } from './passBudget';
@@ -32,8 +33,9 @@ export const CALL_FILES_MODEL = process.env.CALL_FILES_MODEL || 'claude-opus-5-5
  * be verified against what the model was actually shown.
  */
 export function asCallFile(id: string, filename: string, rawText: string): CallFileText {
+  // Files stored before 28 Dec 2026 still carry their pictures as text.
   // Markdown's escapes go too ("R$ 1\\.200\\.000,00"): the model is shown the text a person would read.
-  return { id, filename, text: neutraliseInjected(rawText).text.replace(/\\([^\w\s])/g, '$1') };
+  return { id, filename, text: neutraliseInjected(dropInlineImages(rawText)).text.replace(/\\([^\w\s])/g, '$1') };
 }
 
 /** Per file, in characters. A longer file is cut and the reading says so. */
