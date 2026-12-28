@@ -29,6 +29,7 @@
 // So: four states, computed per solution.
 // ============================================================================
 
+import { wasFunded } from './org-answers';
 import { getSolutionFicha } from './nbs-solution-fichas';
 import { SOLUTION_MECHANISMS, getSolution, NBS_SOLUTIONS } from './nbs-catalog';
 import { budgetLineFor, SOLUTION_COSTS, type BudgetLine, type BuildModel } from './w3-sizing';
@@ -109,7 +110,7 @@ export function gradeCapacity(input: W3Input, lang: 'pt' | 'en' = 'pt'): Capacit
   const richDepth = depth === 'strong' || depth === 'rich';
   const hasStory = has(site.site_story);
   const tenureKnown = has(site.land_tenure);
-  const funded = org.prior_project_scale === 'funded' || org.funding_history === 'yes';
+  const funded = wasFunded(org);
   // ⚠️ NOT contact_name. Every organisation has one — E1 captures it from
   // everybody — so including it made `named` true almost always, and the grade
   // collapsed into "does this record have a strong depth read", which

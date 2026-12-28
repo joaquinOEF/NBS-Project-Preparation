@@ -34,6 +34,7 @@
 //               no single org could ever reach on its own.
 // ============================================================================
 
+import { wasFunded } from '@shared/org-answers';
 import { documentPurposeLabel } from '@shared/document-purpose';
 import { cityMapFor } from './siteContext';
 import { z } from 'zod';
@@ -297,7 +298,7 @@ export function buildPrompt(input: AdvisorInput): string {
     const matches = fundingMatches(
       {
         ...(o('has_cnpj') ? { hasCnpj: /^(sim|yes)/i.test(o('has_cnpj')) } : {}),
-        hasTrackRecord: o('prior_project_scale') === 'funded' || o('funding_history') === 'yes',
+        hasTrackRecord: wasFunded({ prior_project_scale: o('prior_project_scale'), funding_history: o('funding_history') }),
       },
       'pt',
     );

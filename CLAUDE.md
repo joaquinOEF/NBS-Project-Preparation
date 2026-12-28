@@ -299,7 +299,7 @@ and the synergy report's programme lines. One pure function
 recorded" are different answers. ⚠️ Only admin accounts receive the evidence
 until the rules are reviewed (`ASSESSMENT_AUDIENCE`), and the report's section
 never prints. ⚠️ Profile answers are stored as labels: read them with
-`resolveOrgProfileOptionId`, never `=== 'yes'`.
+`shared/org-answers.ts`, never `=== 'yes'`.
 
 ### The synergy report has two inputs — `docs/synergy-outside-documents.md`
 What the platform knows, plus files the coordination adds about the network
