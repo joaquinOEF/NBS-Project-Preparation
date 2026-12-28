@@ -25,6 +25,7 @@
 // ============================================================================
 
 import { z } from 'zod';
+import { getSolution } from './nbs-catalog';
 import { matchOrgName, matchSolutionName, nameKey, suggestOrgName } from './network-solutions';
 
 // ── what a project's parts can be ────────────────────────────────────────────
@@ -134,6 +135,8 @@ export interface CallProject {
   dropped: string[];
   /** A project the reading missed, written by a coordinator: the organisation it is of. */
   addedFor?: string;
+  /** Who a model thinks this is, when the string rules found nobody, and the reason a person reads before confirming. Never a match. */
+  guess?: { memberId: string; reasonPt: string; reasonEn: string };
 }
 
 // ── checking a reading ───────────────────────────────────────────────────────
@@ -280,7 +283,7 @@ export interface Lined {
   platform: PlatformProposal | null;
   relation: Relation;
   /** Only when no organisation matched: the one it probably is, for a person to confirm. Never lined up by itself. */
-  likely: { memberId: string; orgName: string; solutionLabel: string | null; sameArea: string | null } | null;
+  likely: { memberId: string; orgName: string; solutionId: string | null; solutionLabel: string | null; sameArea: string | null; reason: { pt: string; en: string } | null } | null;
   /** The part that is the platform's solution, when there is one. */
   overlap: CallItem | null;
   /** The overlap's price against the platform's published range. Null when either is missing. */
@@ -289,6 +292,8 @@ export interface Lined {
   natureBased: number;
   /** Nature-based parts the files describe without a price of their own: named, never estimated. */
   natureBasedUnpriced: string[];
+  /** Money for nature-based works the files do not name. Not in `natureBased`: it may pay for the very parts listed. */
+  natureUnnamed: number;
   /** The nature-based parts, each once; and the names of the others, dearest first. */
   nature: CallItem[];
   others: string[];
@@ -319,6 +324,9 @@ export function contradictionsOf(p: CallProject): Contradiction[] {
 export const isGenericLine = (i: CallItem) =>
   !i.solutionId && !i.byCoordination?.added && /(interven|implanta)/i.test(i.name) && /(\bsbn\b|baseadas? na natureza)/i.test(i.name);
 
+/** "Equipes de implantação e manutenção de SbN": wages, not works. */
+const PAYS_PEOPLE = /\b(equipes?|agentes?|bolsas?|renda|pessoal|sal[áa]rios?|manuten[çc][ãa]o)\b/i;
+
 export function lineUp(project: CallProject, platform: PlatformProposal[]): Lined {
   const memberId = matchOrgName(project.organisation.name, platform.map(p => ({ id: p.memberId, orgName: p.orgName })));
   const own = memberId ? platform.find(p => p.memberId === memberId) ?? null : null;
@@ -342,12 +350,14 @@ export function lineUp(project: CallProject, platform: PlatformProposal[]): Line
   // Each part once; a priced mention before an unpriced one.
   const nature = natural.filter((it, i, a) => i === a.findIndex(x => nameKey(x.name) === nameKey(it.name) && (it.amount == null || x.amount != null)))
     .filter(it => it.amount != null || !natural.some(x => x !== it && x.amount != null && nameKey(x.name) === nameKey(it.name)));
-  const near = own ? null : platform.find(p => p.memberId === suggestOrgName(project.organisation.name, platform.map(x => ({ id: x.memberId, orgName: x.orgName })))) ?? null;
+  const sounds = own ? null : platform.find(p => p.memberId === suggestOrgName(project.organisation.name, platform.map(x => ({ id: x.memberId, orgName: x.orgName })))) ?? null;
+  const near = sounds ?? (own ? null : platform.find(p => p.memberId === project.guess?.memberId) ?? null);
   const where = squash(`${project.place?.value ?? ''} ${project.place?.source.quote ?? ''} ${project.summary}`);
   return {
     project, memberId, platform: own, relation, overlap, price,
-    likely: near ? { memberId: near.memberId, orgName: near.orgName, solutionLabel: near.solutionLabel, sameArea: near.bairro && where.includes(squash(near.bairro)) ? near.bairro : null } : null,
+    likely: near ? { memberId: near.memberId, orgName: near.orgName, solutionId: near.solutionId, solutionLabel: near.solutionLabel, sameArea: near.bairro && where.includes(squash(near.bairro)) ? near.bairro : null, reason: sounds || !project.guess ? null : { pt: project.guess.reasonPt, en: project.guess.reasonEn } } : null,
     natureBased: nature.reduce((s, i) => s + (i.amount ?? 0), 0),
+    natureUnnamed: project.items.filter(i => !i.group && i.amount != null && isGenericLine(i) && !PAYS_PEOPLE.test(i.name)).filter((it, i, a) => a.findIndex(x => nameKey(x.name) === nameKey(it.name)) === i).reduce((s, i) => s + (i.amount ?? 0), 0),
     natureBasedUnpriced: nature.filter(i => i.amount == null).map(i => i.name),
     nature,
     others: here.filter(i => !isNatureBased(i.kind)).sort((a, b) => (b.amount ?? 0) - (a.amount ?? 0)).map(i => i.name).filter((n, i, a) => a.findIndex(x => nameKey(x) === nameKey(n)) === i),
@@ -377,12 +387,18 @@ export interface ReviewScreen {
   question: string;
   /** `memberId`: choosing it answers "who is this" with that organisation. */
   options: Array<{ id: string; label: string; then: string; suggested?: boolean; memberId?: string }>;
-  ask: Array<{ point: string; source: Source | null }>;
+  /** `n`: its place in what the model wrote. An answer keeps these, so a point that is no longer shown does not shift the others. */
+  ask: Array<{ point: string; source: Source | null; n: number }>;
   lined: Lined;
 }
 
 const brl = (n: number) => `R$ ${Math.round(n).toLocaleString('pt-BR')}`;
-const OFF = { id: 'off', label: 'Tem algo errado', then: 'Corrija aqui mesmo, ou diga o quê. Sem correção, o projeto fica fora dos relatórios.' };
+export type Lang = 'pt' | 'en';
+/** The platform's solution in the language of the screen. What the files or a model wrote stays as written. */
+export const solutionName = (p: { solutionId: string | null; solutionLabel: string | null } | null | undefined, lang: Lang): string | null =>
+  !p?.solutionLabel ? null : lang === 'en' ? (p.solutionId && getSolution(p.solutionId)?.en.label) || p.solutionLabel : p.solutionLabel;
+/** "Is this one of ours under another name?" is what the "who is this" screen asks. As a point to ask the organisation it is the same question twice. */
+const ASKS_WHO = /com outro nome|\bcadastr\w*[^.?]{0,40}\b(rede|plataforma)\b|entre as organiza[çc][õo]es da rede|\b(é|seria) (a mesma|o mesmo) (organiza|associa|coletivo|cooperativa|grupo)/i;
 
 /** Every number a summary may contain: only ones the checked reading or the platform holds. */
 export function knownNumbers(l: Lined): number[] {
@@ -402,9 +418,16 @@ export function inventsNumber(text: string, l: Lined): boolean {
 }
 
 /** The summary when the model's is missing or fails the check: plain, from the facts alone. */
-export function plainSummary(l: Lined): string {
+export function plainSummary(l: Lined, lang: Lang = 'pt'): string {
   const p = l.project; const org = l.platform?.orgName ?? p.organisation.name;
-  const total = p.totals.length ? ` (${Array.from(new Set(p.totals.map(t => brl(t.amount)))).join(' ou ')})` : '';
+  const total = p.totals.length ? ` (${Array.from(new Set(p.totals.map(t => brl(t.amount)))).join(lang === 'en' ? ' or ' : ' ou ')})` : '';
+  if (lang === 'en') {
+    const planned = solutionName(l.platform, 'en')?.toLowerCase();
+    if (l.relation === 'overlap') return `${org} planned ${planned} on the platform. The application includes “${l.overlap!.name}” inside “${p.title}”${total}.`;
+    if (l.relation === 'different') return `${org} planned ${planned} on the platform. In the application, the project is “${p.title}”${total}, without that solution.`;
+    if (l.relation === 'file-only') return `${org} has no proposal on the platform yet. In the application, the project is “${p.title}”${total}.`;
+    return `The application has “${p.title}”${total}, from ${p.organisation.name}, which matches no organisation of the network.`;
+  }
   if (l.relation === 'overlap') return `${org} planejou ${l.platform!.solutionLabel?.toLowerCase()} na plataforma. O edital inclui “${l.overlap!.name}” dentro de “${p.title}”${total}.`;
   if (l.relation === 'different') return `${org} planejou ${l.platform!.solutionLabel?.toLowerCase()} na plataforma. No edital, o projeto é “${p.title}”${total}, sem essa solução.`;
   if (l.relation === 'file-only') return `${org} ainda não tem proposta na plataforma. No edital, o projeto é “${p.title}”${total}.`;
@@ -416,65 +439,77 @@ export function plainSummary(l: Lined): string {
  * `words` is the model's wording; it is replaced by the plain one when absent,
  * or when it states an amount that is not in the checked reading.
  */
-export function reviewScreen(l: Lined, files: CallFileText[], words?: Words | null, callLabel = 'edital'): ReviewScreen {
+export function reviewScreen(l: Lined, files: CallFileText[], words?: Words | null, callLabel = 'edital', lang: Lang = 'pt'): ReviewScreen {
+  const say = (pt: string, en: string) => (lang === 'en' ? en : pt);
   const p = l.project;
   const ok = words && words.summary.trim() && !inventsNumber(words.summary, l);
-  const summary = ok ? words!.summary.trim() : plainSummary(l);
+  const summary = ok ? words!.summary.trim() : plainSummary(l, lang);
   const ask: ReviewScreen['ask'] = [];
-  for (const a of words?.ask ?? []) {
-    if (!a.point?.trim() || inventsNumber(a.point, l)) continue;
+  for (const [n, a] of Array.from((words?.ask ?? []).entries())) {
+    if (!a.point?.trim() || inventsNumber(a.point, l) || ASKS_WHO.test(a.point)) continue;
     const f = files[a.file];
     // A point that rests on the file must quote it; one that rests on the platform (file < 0) carries no source.
-    if (a.file >= 0) { if (!f || !quoteIn(a.quote, f.text)) continue; ask.push({ point: a.point.trim(), source: { fileId: f.id, filename: f.filename, quote: a.quote.trim() } }); }
-    else ask.push({ point: a.point.trim(), source: null });
+    if (a.file >= 0) { if (!f || !quoteIn(a.quote, f.text)) continue; ask.push({ point: a.point.trim(), source: { fileId: f.id, filename: f.filename, quote: a.quote.trim() }, n }); }
+    else ask.push({ point: a.point.trim(), source: null, n });
   }
   const base = { key: p.key, title: l.platform?.orgName ?? p.organisation.name, summary, ask: ask.slice(0, 4), lined: l };
   const rest = p.items.filter(i => i !== l.overlap).map(i => i.name);
-  const restLine = rest.length ? ` O que o projeto do ${callLabel} acrescenta (${rest.slice(0, 4).join(', ')}${rest.length > 4 ? '…' : ''}) fica marcado como novo.` : '';
+  const some = `${rest.slice(0, 4).join(', ')}${rest.length > 4 ? '…' : ''}`;
+  const restLine = rest.length ? say(` O que o projeto do ${callLabel} acrescenta (${some}) fica marcado como novo.`, ` What the ${callLabel} project adds (${some}) is marked as new.`) : '';
+  const planned = solutionName(l.platform, lang);
+  const OFF = { id: 'off', label: say('Tem algo errado', 'Something is wrong'), then: say('Corrija aqui mesmo, ou diga o quê. Sem correção, o projeto fica fora dos relatórios.', 'Correct it here, or say what. Until it is corrected, the project stays out of the reports.') };
+  const ASK = { id: 'ask', label: say('Perguntar à organização antes', 'Ask the organisation first'), then: say('Fica em aberto até a resposta.', 'It stays open until they answer.') };
 
   if (l.relation === 'overlap') return {
     ...base, kind: 'same',
-    question: `“${l.overlap!.name}”, no projeto do ${callLabel}, é o que ${base.title} planejou na plataforma (${l.platform!.solutionLabel?.toLowerCase()})?`,
+    question: say(`“${l.overlap!.name}”, no projeto do ${callLabel}, é o que ${base.title} planejou na plataforma (${planned?.toLowerCase()})?`,
+      `Is “${l.overlap!.name}”, in the ${callLabel} project, what ${base.title} planned on the platform (${planned?.toLowerCase()})?`),
     options: [
-      { id: 'same', label: `Sim, é o mesmo: ${l.overlap!.name}`, then: `Fica como um projeto só, com os dois valores lado a lado, contado uma vez.${restLine}`, suggested: true },
-      { ...OFF, label: 'Não, ou tem algo errado' },
+      { id: 'same', label: say(`Sim, é o mesmo: ${l.overlap!.name}`, `Yes, it is the same: ${l.overlap!.name}`), then: say('Fica como um projeto só, com os dois valores lado a lado, contado uma vez.', 'It becomes one project, with both amounts side by side, counted once.') + restLine, suggested: true },
+      { ...OFF, label: say('Não, ou tem algo errado', 'No, or something is wrong') },
     ],
   };
-  if (l.relation === 'unknown-org' && l.likely) return {
-    ...base, kind: 'who',
-    summary: `O ${callLabel} escreve “${p.organisation.name}”. Na rede há ${l.likely.orgName}, com nome quase igual${l.likely.sameArea ? ` e no mesmo bairro (${l.likely.sameArea})` : ''}.`,
-    question: `“${p.organisation.name}” é ${l.likely.orgName}?`,
-    options: [
-      { id: 'likely', memberId: l.likely.memberId, label: `Sim, é ${l.likely.orgName}`, then: 'O projeto passa a aparecer nela, e este nome não é perguntado de novo.', suggested: true },
-      { id: 'member', label: 'É outra organização da rede', then: 'Escolha qual.' },
-      { id: 'outside', label: 'Não é da rede', then: 'Fica como projeto da rede sem organização na plataforma.' },
-      { id: 'unsure', label: 'Não sei', then: 'Fica sem correspondência, visível, até alguém saber.' },
-    ],
-  };
-  if (l.relation === 'unknown-org') return {
-    ...base, kind: 'who',
-    question: `${p.organisation.name} é uma organização da rede?`,
-    options: [
-      { id: 'member', label: 'Sim, é uma organização da rede', then: 'Escolha qual. O projeto passa a aparecer nela.' },
-      { id: 'outside', label: 'Não, é outra organização', then: 'Fica como projeto da rede sem organização na plataforma.' },
-      { id: 'unsure', label: 'Não sei', then: 'Fica sem correspondência, visível, até alguém saber.' },
-    ],
-  };
-  const platformThing = l.platform?.solutionLabel ?? null;
+  // Who this is comes first and alone: what to ask the organisation is on the project's own screen, once somebody said whose it is.
+  if (l.relation === 'unknown-org') {
+    const outside = say('Fica como projeto da rede sem organização na plataforma.', 'It stays as a project of the network with no organisation on the platform.');
+    const unsure = { id: 'unsure', label: say('Não sei', 'I do not know'), then: say('Fica sem correspondência, visível, até alguém saber.', 'It stays unmatched, and visible, until someone knows.') };
+    if (l.likely) return {
+      ...base, kind: 'who', ask: [],
+      // The reason is what the person weighs: the platform suggests, it does not claim.
+      summary: l.likely.reason
+        ? say(`O ${callLabel} escreve “${p.organisation.name}”. Pode ser ${l.likely.orgName}. ${l.likely.reason.pt}`, `The ${callLabel} files say “${p.organisation.name}”. It may be ${l.likely.orgName}. ${l.likely.reason.en}`)
+        : say(`O ${callLabel} escreve “${p.organisation.name}”. Na rede há ${l.likely.orgName}, com nome quase igual${l.likely.sameArea ? ` e no mesmo bairro (${l.likely.sameArea})` : ''}.`,
+          `The ${callLabel} files say “${p.organisation.name}”. The network has ${l.likely.orgName}, with almost the same name${l.likely.sameArea ? ` and in the same neighbourhood (${l.likely.sameArea})` : ''}.`),
+      question: say(`“${p.organisation.name}” é ${l.likely.orgName}?`, `Is “${p.organisation.name}” ${l.likely.orgName}?`),
+      options: [
+        { id: 'likely', memberId: l.likely.memberId, label: say(`Sim, é ${l.likely.orgName}`, `Yes, it is ${l.likely.orgName}`), then: say('O projeto passa a aparecer nela, e este nome não é perguntado de novo.', 'The project moves to it, and this name is not asked again.'), suggested: true },
+        { id: 'member', label: say('É outra organização da rede', 'It is another organisation of the network'), then: say('Escolha qual.', 'Choose which one.') },
+        { id: 'outside', label: say('Não é da rede', 'It is not in the network'), then: outside },
+        unsure,
+      ],
+    };
+    return {
+      ...base, kind: 'who', ask: [],
+      question: say(`${p.organisation.name} é uma organização da rede?`, `Is ${p.organisation.name} an organisation of the network?`),
+      options: [
+        { id: 'member', label: say('Sim, é uma organização da rede', 'Yes, it is an organisation of the network'), then: say('Escolha qual. O projeto passa a aparecer nela.', 'Choose which one. The project moves to it.') },
+        { id: 'outside', label: say('Não, é outra organização', 'No, it is another organisation'), then: outside },
+        unsure,
+      ],
+    };
+  }
   return {
     ...base, kind: 'choose',
     question: (l.relation === 'different' && words?.question?.trim() && !inventsNumber(words.question, l)) ? words.question.trim()
-      : platformThing ? `O que entra no portfólio de ${base.title}?` : `O projeto do ${callLabel} entra no portfólio de ${base.title}?`,
-    options: platformThing ? [
-      { id: 'both', label: 'Os dois, como dois projetos', then: 'Cada um guarda a sua marca. Só o que é solução baseada na natureza conta como tal.', suggested: true },
-      { id: 'platform', label: `Só ${platformThing.toLowerCase()} (já na plataforma)`, then: `O projeto do ${callLabel} fica guardado, fora do portfólio.` },
-      { id: 'file', label: `Só “${p.title}” (novo · ${callLabel})`, then: 'A proposta da plataforma continua lá, fora do portfólio.' },
-      { id: 'ask', label: 'Perguntar à organização antes', then: 'Fica em aberto até a resposta.' },
-      OFF,
+      : planned ? say(`O que entra no portfólio de ${base.title}?`, `What goes into ${base.title}'s portfolio?`) : say(`O projeto do ${callLabel} entra no portfólio de ${base.title}?`, `Does the ${callLabel} project go into ${base.title}'s portfolio?`),
+    options: planned ? [
+      { id: 'both', label: say('Os dois, como dois projetos', 'Both, as two projects'), then: say('Cada um guarda a sua marca. Só o que é solução baseada na natureza conta como tal.', 'Each keeps its own tag. Only nature-based solutions count as such.'), suggested: true },
+      { id: 'platform', label: say(`Só ${planned.toLowerCase()} (já na plataforma)`, `Only ${planned.toLowerCase()} (already on the platform)`), then: say(`O projeto do ${callLabel} fica guardado, fora do portfólio.`, `The ${callLabel} project is kept, outside the portfolio.`) },
+      { id: 'file', label: say(`Só “${p.title}” (novo · ${callLabel})`, `Only “${p.title}” (new · ${callLabel})`), then: say('A proposta da plataforma continua lá, fora do portfólio.', 'The platform proposal stays there, outside the portfolio.') },
+      ASK, OFF,
     ] : [
-      { id: 'file', label: 'Sim', then: `Aparece na organização, marcado como novo · ${callLabel}.`, suggested: true },
-      { id: 'ask', label: 'Perguntar à organização antes', then: 'Fica em aberto até a resposta.' },
-      OFF,
+      { id: 'file', label: say('Sim', 'Yes'), then: say(`Aparece na organização, marcado como novo · ${callLabel}.`, `It appears under the organisation, marked as new · ${callLabel}.`), suggested: true },
+      ASK, OFF,
     ],
   };
 }
@@ -655,6 +690,8 @@ export interface OutcomeRow {
   natureBased: number | null;
   /** Nature-based parts with no price in the files. */
   natureBasedUnpriced: string[];
+  /** Money for nature-based works the files do not name. Not in `natureBased`: it may pay for the very parts listed. */
+  natureUnnamed: number;
   /** The part that is the platform's solution, with its own price. */
   shared: { name: string; amount: number | null; price: 'inside' | 'outside' | null } | null;
   projectKey: string | null;
@@ -682,7 +719,8 @@ export interface OutcomeOrg {
   /** False for an organisation the call names that is not of the network (or not yet known to be). */
   inNetwork: boolean;
   rows: OutcomeRow[];
-  ask: Array<{ point: string; source: Source | null; projectKey: string }>;
+  /** `point` names the question (an answer is stored under it); `shown` is the same question in the reader's language. */
+  ask: Array<{ point: string; shown?: string; source: Source | null; projectKey: string }>;
   /** Questions the organisation already answered, with the answer. */
   replies: Reply[];
 }
@@ -705,8 +743,9 @@ export function askedOf(l: Lined, fileChoice: string | undefined): { low: number
 
 export function outcomeOf(
   reading: CallProject[], platform: PlatformProposal[], answers: Answers,
-  opts: { files?: CallFileText[]; words?: Record<string, Words>; callLabel?: string; aliases?: Aliases } = {},
+  opts: { files?: CallFileText[]; words?: Record<string, Words>; callLabel?: string; aliases?: Aliases; lang?: Lang } = {},
 ): Outcome {
+  const lang = opts.lang ?? 'pt';
   const fileChoice = answers.__file__?.choice;
   const projects = projectsOf(reading, answers);
   const byOrg = new Map<string, OutcomeOrg>();
@@ -716,9 +755,9 @@ export function outcomeOf(
     return byOrg.get(k)!;
   };
   const platformRow = (p: PlatformProposal, state: RowState): OutcomeRow => ({
-    title: p.solutionLabel ?? '', origin: 'platform', state, note: null,
+    title: solutionName(p, lang) ?? '', origin: 'platform', state, note: null,
     platform: p.budget ? { label: p.solutionLabel, ...p.budget } : { label: p.solutionLabel, low: 0, high: 0 },
-    asked: null, natureBased: null, natureBasedUnpriced: [], shared: null, projectKey: null, pending: null,
+    asked: null, natureBased: null, natureBasedUnpriced: [], natureUnnamed: 0, shared: null, projectKey: null, pending: null,
   });
   const touched = new Set<string>();
 
@@ -733,7 +772,7 @@ export function outcomeOf(
       pending: pend ? { why: pend, key } : null,
       title: p.title, origin, state, note: a?.choice === 'off' ? (a.note ?? null) : null,
       platform: origin === 'both' && l.platform ? { label: l.platform.solutionLabel, low: l.platform.budget?.low ?? 0, high: l.platform.budget?.high ?? 0 } : null,
-      asked: askedOf(l, fileChoice), natureBased: l.priced > 0 ? l.natureBased : null, natureBasedUnpriced: l.natureBasedUnpriced,
+      asked: askedOf(l, fileChoice), natureBased: l.priced > 0 ? l.natureBased : null, natureBasedUnpriced: l.natureBasedUnpriced, natureUnnamed: l.natureUnnamed,
       shared: l.overlap ? { name: l.overlap.name, amount: l.overlap.amount, price: l.price } : null,
       projectKey: p.key,
     });
@@ -756,13 +795,14 @@ export function outcomeOf(
     }
 
     // What was kept to ask the organisation: only from screens somebody answered.
-    const kept = [answers[p.key], who].filter(Boolean) as AnswerLike[];
-    const wanted: Array<{ point: string; source: Source | null }> = [];
-    if (kept.length && opts.files) {
+    // The project's own screen decides. An older "who is this" answer carried the same points, and counts only until then:
+    // added together, a point unticked on one screen came back from the other.
+    const kept = answers[p.key]?.ask ?? who?.ask ?? [];
+    const wanted: Array<{ point: string; shown?: string; source: Source | null }> = [];
+    if ((answers[p.key] || who) && opts.files) {
       const screen = reviewScreen(l, opts.files, opts.words?.[p.key], opts.callLabel);
-      const idx = new Set(kept.flatMap(k => k.ask ?? []));
-      screen.ask.forEach((q, i) => { if (idx.has(i)) wanted.push(q); });
-      if (a?.choice === 'ask') wanted.unshift({ point: screen.question, source: null });
+      for (const { n, ...q } of screen.ask) if (kept.includes(n)) wanted.push(q);
+      if (a?.choice === 'ask') wanted.unshift({ point: screen.question, shown: reviewScreen(l, opts.files, opts.words?.[p.key], opts.callLabel, lang).question, source: null });
     }
     // A question that was answered leaves the list, and its answer stays — also when a later reading words it another way.
     for (const q of wanted) if (!answers[replyKey(p.key, q.point)]?.note?.trim() && !o.ask.some(x => x.point === q.point)) o.ask.push({ ...q, projectKey: p.key });

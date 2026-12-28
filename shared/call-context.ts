@@ -21,7 +21,7 @@ import { unsupportedClaim } from './network-solutions';
 import { neutraliseInjected } from './untrusted-content';
 import {
   amountsIn, askedOf, COBENEFIT_PT, lineUpKnown, outcomeOf, projectsOf, repliesFor, squash,
-  type Aliases, type Answers, type CallFileText, type CallProject, type Pending, type PlatformProposal, type Reply, type Words,
+  type Aliases, type Answers, type CallFileText, type CallProject, type Lang, type Pending, type PlatformProposal, type Reply, type Words,
 } from './call-projects';
 
 export interface CallInput {
@@ -36,6 +36,8 @@ export interface CallNote {
   /** The part a coordinator confirmed is what the organisation planned on the platform. */
   shared: (NotePart & { platformLabel: string; platformRange: { low: number; high: number } | null }) | null;
   nature: NotePart[];
+  /** Money for nature-based works the application does not name. Absent when there is none. */
+  unnamed?: number;
   others: string[];
   cobenefits: string[];
   open: string[];
@@ -55,6 +57,16 @@ export const PENDING_PT: Record<Pending, string> = {
   'left-out': 'deixado fora do portfólio pela coordenação',
   outside: 'organização de fora da rede',
 };
+const PENDING_EN: Record<Pending, string> = {
+  who: 'nobody has said which organisation it is',
+  unanswered: 'still to check',
+  changed: 'the files changed after the answer',
+  ask: 'waiting for the organisation',
+  off: 'something is wrong, not corrected yet',
+  'left-out': 'left out of the portfolio by the coordination',
+  outside: 'an organisation outside the network',
+};
+export const pendingText = (lang: Lang) => (lang === 'en' ? PENDING_EN : PENDING_PT);
 const MAX_OTHERS = 6;
 const KIN = /fam[ií]lia(r|res)?\b(?! atendid)|\b(m[ãa]e|pai|filh[oa]s?|irm[ãa]o?s?|espos[oa]|marido|av[óôo]|ti[oa]|prim[oa])\b/i;
 
@@ -87,6 +99,7 @@ export function callContextFrom(calls: CallInput[], platform: PlatformProposal[]
         asked: askedOf(l, c.answers.__file__?.choice),
         shared: r.origin === 'both' && l.overlap ? { ...part(l.overlap), platformLabel: l.platform?.solutionLabel ?? '', platformRange: l.platform?.budget ?? null } : null,
         nature: l.nature.filter(i => i !== l.overlap || r.origin !== 'both').map(part),
+        ...(l.natureUnnamed ? { unnamed: l.natureUnnamed } : {}),
         others: l.others.slice(0, MAX_OTHERS),
         cobenefits: p.cobenefits.map(x => COBENEFIT_PT[x.tag]),
         open: g.ask.filter(q => q.projectKey === p.key).map(q => q.point),
@@ -110,7 +123,8 @@ export function noteLines(n: CallNote): string[] {
   if (n.place) L.push(`Lugar na candidatura: ${n.place}.`);
   if (n.shared) L.push(`É a mesma solução da proposta na plataforma (${n.shared.platformLabel.toLowerCase()}): ${partText(n.shared)}${n.shared.platformRange && n.shared.platformRange.high ? `; a estimativa da plataforma é ${brl(n.shared.platformRange.low)} a ${brl(n.shared.platformRange.high)}` : ''}.`);
   if (n.nature.length) L.push(`${n.shared ? 'Acrescenta, baseado' : 'Baseado'} na natureza: ${n.nature.map(partText).join('; ')}.`);
-  else if (!n.shared) L.push('Nenhuma parte baseada na natureza.');
+  else if (!n.shared) L.push(n.unnamed ? 'Nenhuma parte baseada na natureza com nome.' : 'Nenhuma parte baseada na natureza.');
+  if (n.unnamed) L.push(`Reserva ${brl(n.unnamed)} para obras baseadas na natureza sem dizer quais. Esse valor pode pagar partes já citadas: não some.`);
   if (n.others.length) L.push(`Outras partes: ${n.others.join('; ')}.`);
   if (n.cobenefits.length) L.push(`Benefícios citados: ${n.cobenefits.join(', ')}.`);
   const land = landText(n.land);
@@ -199,7 +213,7 @@ export function badCallClaim(sentence: string, ctx: CallContext, orgs: Array<{ n
   if (GRANTED.test(sentence) && !NOT_YET.test(sentence)) return 'trata o pedido como aprovado';
   const x = callCross(ctx);
   const known = [
-    ...ctx.notes.flatMap(n => [n.asked?.low, n.asked?.high, n.shared?.amount, n.shared?.platformRange?.low, n.shared?.platformRange?.high, ...n.nature.map(p => p.amount)]),
+    ...ctx.notes.flatMap(n => [n.asked?.low, n.asked?.high, n.shared?.amount, n.shared?.platformRange?.low, n.shared?.platformRange?.high, n.unnamed, ...n.nature.map(p => p.amount)]),
     ...(x?.calls ?? []).flatMap(c => [c.asked?.low, c.asked?.high]), ...amountsIn(opts.facts ?? ''),
   ].filter((v): v is number => v != null);
   const stray = !opts.amountsChecked && /R\$/.test(sentence) ? amountsIn(sentence).find(n => n >= 1000 && !known.some(k => sameAmount(k, n))) : undefined;
@@ -207,7 +221,7 @@ export function badCallClaim(sentence: string, ctx: CallContext, orgs: Array<{ n
   // One organisation named, and the amount another one asked for.
   const named = ctx.notes.filter(n => n.asked && sentence.includes(n.orgName));
   if (named.length && new Set(named.map(n => n.memberId)).size === 1) {
-    const own = named.flatMap(n => [n.asked!.low, n.asked!.high, n.shared?.amount, ...n.nature.map(p => p.amount)]);
+    const own = named.flatMap(n => [n.asked!.low, n.asked!.high, n.shared?.amount, n.unnamed, ...n.nature.map(p => p.amount)]);
     const taken = ctx.notes.find(n => n.memberId !== named[0].memberId && n.asked && amountsIn(sentence).some(v => v >= 1000 && (sameAmount(n.asked!.low, v) || sameAmount(n.asked!.high, v)) && !own.some(k => k != null && sameAmount(k, v))));
     if (taken) return `${named[0].orgName} × valor de ${taken.orgName}`;
   }

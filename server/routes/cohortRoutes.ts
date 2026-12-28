@@ -64,9 +64,10 @@ import { getSolutionFicha } from '@shared/nbs-solution-fichas';
 import { synergyFactsFrom, synergyExtrasFrom, interestOf, type SynergyFacts } from '@shared/w3-synergies';
 import { proposeSolutionsTable, applyReview, crossAnalysis, doubtsIn, coordinationNoteFor, type SolutionsTable, type PlatformSide, type Hazard3, type CoordinationNote } from '@shared/network-solutions';
 import { networkScope, gridsOf } from '../services/networkFiles';
-import { asCallFile, readCallFiles, wordsFor, newUsage } from '../services/callFileReader';
+import { guessOrganisations, asCallFile, readCallFiles, wordsFor, newUsage } from '../services/callFileReader';
+import { platformNotes } from '../services/platformNotes';
 import { lineUp, lineUpKnown, reviewScreen, contradictionsOf, outcomeOf, aliasesFrom, aliasKey, applyFix, carryAnswers, factsOf, isStale, lostFix, partKey, repliesFor, replyKey, type AddedPart, type AddedProject, type Aliases, type Fix, type PlatformProposal, type Words } from '@shared/call-projects';
-import { callContextFrom, callLine, callEvidence, changedSince, noteLines, notesFor, PENDING_PT, type CallContext, type CallCross, type CallNote } from '@shared/call-context';
+import { callContextFrom, callLine, callEvidence, changedSince, noteLines, notesFor, PENDING_PT, pendingText, type CallContext, type CallCross, type CallNote } from '@shared/call-context';
 import { cohortCallFiles, type CallAnswer } from '@shared/cohort-schema';
 import { synergyRequestFrom, settleRequest, SYNERGY_FOCUS, ALL_FOCUS } from '@shared/synergy-focus';
 import { buildCrossWorkbook } from '../services/synergyCrossXlsx';
@@ -1739,6 +1740,15 @@ export function registerCohortRoutes(app: Express): void {
     const rows = await db.select().from(cohortCallFiles).where(eq(cohortCallFiles.cohortId, cohortId));
     return aliasesFrom(rows.map(r => ({ projects: r.reading?.projects ?? [], answers: r.answers ?? {} })));
   };
+  /** What each organisation told the platform, as the writer of the review reads it. */
+  const platformNotesOf = async (cohortId: string): Promise<Map<string, string[]>> => {
+    const members = (await db.select().from(cohortMembers).where(eq(cohortMembers.cohortId, cohortId))).filter(m => m.cboStateId);
+    const rows = members.length ? await db.select({ id: cboStates.id, sections: cboStates.sections }).from(cboStates).where(inArray(cboStates.id, members.map(m => m.cboStateId!))) : [];
+    const stored = new Map(rows.map(r => [r.id, r.sections]));
+    return new Map(members.map((m): [string, string[]] => {
+      try { return [m.id, platformNotes(synergyFactsFrom((getCboState(m.cboStateId!)?.sections ?? stored.get(m.cboStateId!) ?? {}) as any))]; } catch { return [m.id, []]; }
+    }));
+  };
   const readCall = (cohort: typeof cohorts.$inferSelect, callId: string) => {
     callProgress.set(callId, { done: 0, total: 0 });
     void (async () => {
@@ -1748,11 +1758,16 @@ export function registerCohortRoutes(app: Express): void {
         if (!files.some(f => f.text.trim())) throw new Error('nenhum dos arquivos tem texto que possa ser lido');
         const reading = await readCallFiles(files, { usage, onProgress: (done, total) => { callProgress.set(callId, { done, total }); void beat(callId); } });
         const platform = await platformSide(cohort);
-        const words: Record<string, Words> = {};
-        for (const p of reading.projects) {
-          const w = await wordsFor(lineUp(p, platform), files);
-          if (w) words[p.key] = w;
-        }
+        const words: Record<string, Words> = {}, said = await platformNotesOf(cohort.id);
+        // A name matched in an earlier call is known here too: without it the writer was told that
+        // "no organisation corresponds" and wrote about a stranger. Three at a time, like the reading.
+        const aliases = await aliasesOf(cohort.id);
+        const placed = (p: (typeof reading.projects)[number]) => !!lineUpKnown(p, platform, {}, aliases).memberId;
+        reading.projects = await guessOrganisations(reading.projects, platform, placed, usage);
+        const queue = [...reading.projects];
+        await Promise.all([1, 2, 3].map(async () => {
+          for (let p = queue.shift(); p; p = queue.shift()) { const l = lineUpKnown(p, platform, {}, aliases), w = await wordsFor(l, files, { platformNotes: said.get(l.memberId ?? '') }); if (w) words[p.key] = w; }
+        }));
         const [now] = await db.select({ reading: cohortCallFiles.reading, answers: cohortCallFiles.answers }).from(cohortCallFiles).where(eq(cohortCallFiles.id, callId)).limit(1);
         const answers = carryAnswers(now?.reading?.projects ?? [], reading.projects, now?.answers ?? {});
         await db.update(cohortCallFiles).set({ status: 'ready', reading, words, answers, error: null, updatedAt: new Date() }).where(eq(cohortCallFiles.id, callId));
@@ -1825,6 +1840,7 @@ export function registerCohortRoutes(app: Express): void {
     const cohort = (req as any).cohort;
     const call = await callOf(cohort.id, req.params.callId);
     if (!call?.reading) { res.status(404).json({ error: 'no reading for this call yet' }); return; }
+    const lang = req.query.lang === 'en' ? 'en' : 'pt';
     const files = await callFilesOf(call.id);
     const platform = await platformSide(cohort);
     const answers = call.answers ?? {};
@@ -1839,9 +1855,9 @@ export function registerCohortRoutes(app: Express): void {
       // The wording was written before anyone said who this is: once the project has moved to an
       // organisation of the network, its summary is the plain one; the points to ask stay.
       const w = call.words?.[p.key];
-      const screen = reviewScreen(l, files, w && first.relation === 'unknown-org' && l.relation !== 'unknown-org' ? { ...w, summary: '', question: undefined } as Words : w, call.label);
+      const screen = reviewScreen(l, files, w && first.relation === 'unknown-org' && l.relation !== 'unknown-org' ? { ...w, summary: '', question: undefined } as Words : w, call.label, lang);
       // "Who is this" comes first and keeps its own answer; once answered with an organisation, the project's real screen follows.
-      const who = first.relation === 'unknown-org' ? { ...reviewScreen(first, files, call.words?.[p.key], call.label), key: `who:${p.key}` } : null;
+      const who = first.relation === 'unknown-org' ? { ...reviewScreen(first, files, call.words?.[p.key], call.label, lang), key: `who:${p.key}` } : null;
       const original = read.get(p.key)!;
       const lost = lostFix(original, answers[`fix:${p.key}`]?.fix);
       const extra = {
@@ -1870,9 +1886,10 @@ export function registerCohortRoutes(app: Express): void {
     const cohort = (req as any).cohort;
     const call = await callOf(cohort.id, req.params.callId);
     if (!call?.reading) { res.status(404).json({ error: 'no reading for this call yet' }); return; }
+    const lang = req.query.lang === 'en' ? 'en' : 'pt';
     const outcome = outcomeOf(call.reading.projects, await platformSide(cohort), call.answers ?? {},
-      { files: await callFilesOf(call.id), words: call.words ?? {}, callLabel: call.label, aliases: await aliasesOf(cohort.id) });
-    res.json({ label: call.label, outcome, reasons: PENDING_PT, members: (await platformSide(cohort)).map(p => ({ id: p.memberId, orgName: p.orgName })),
+      { files: await callFilesOf(call.id), words: call.words ?? {}, callLabel: call.label, aliases: await aliasesOf(cohort.id), lang });
+    res.json({ label: call.label, outcome, reasons: pendingText(lang), members: (await platformSide(cohort)).map(p => ({ id: p.memberId, orgName: p.orgName })),
       added: Object.entries(call.answers ?? {}).filter(([k, a]) => k.startsWith('add:') && a.choice === 'add').map(([key, a]) => ({ key, project: a.project, by: a.by, at: a.at })), off: Object.entries(call.answers ?? {}).filter(([, a]) => a.choice === 'off').map(([key, a]) => ({ key, note: a.note ?? '', by: a.by, at: a.at })) });
   }));
 

@@ -80,7 +80,7 @@ import { SimulationStrip, useSimulations } from '@/core/components/orchestrator/
 import { JourneyCard, nextStepOf, type Actor, type JourneyCardData } from '@/core/components/orchestrator/JourneyCard';
 import { usePersistedFlag } from '@/core/hooks/usePersistedFlag';
 import { NetworkFiles } from '@/core/components/orchestrator/NetworkFiles';
-import { settleUrl, type LeftOut } from '@shared/call-context';
+import { pendingText, settleUrl, type LeftOut } from '@shared/call-context';
 import { SYNERGY_FOCUS, ALL_FOCUS, MAX_FOCUS_NOTE, type SynergyFocusId } from '@shared/synergy-focus';
 
 // ---------------------------------------------------------------------------
@@ -501,15 +501,15 @@ function SynergyPanel({ cohortId, coordinatorSlug = null, excluded = 0 }: { coho
             {report && !running && (state?.calls?.changed ?? 0) > 0 && (
               <p className="mt-2 rounded-md bg-amber-100 px-2.5 py-1.5 text-[12.5px] text-amber-950 dark:bg-amber-900/50 dark:text-amber-50" data-testid="synergy-calls-changed">
                 {isPt
-                  ? `${state!.calls!.changed === 1 ? '1 projeto de edital mudou' : `${state!.calls!.changed} projetos de editais mudaram`} desde este relatório. Rode de novo para incluir.`
-                  : `${state!.calls!.changed === 1 ? '1 project from a call has' : `${state!.calls!.changed} projects from calls have`} changed since this report. Run it again to include them.`}
+                  ? `${state!.calls!.changed === 1 ? '1 projeto de candidatura mudou' : `${state!.calls!.changed} projetos de candidaturas mudaram`} desde este relatório. Rode de novo para incluir.`
+                  : `${state!.calls!.changed === 1 ? '1 project from an application has' : `${state!.calls!.changed} projects from applications have`} changed since this report. Run it again to include them.`}
               </p>
             )}
             {(state?.calls?.leftOut?.length ?? 0) > 0 && (
               <p className="mt-2 text-[12px] text-muted-foreground" data-testid="synergy-calls-left-out">
-                {isPt ? 'Projetos de editais que ficam fora do relatório: ' : 'Projects from calls the report leaves out: '}
+                {isPt ? 'Projetos de candidaturas que ficam fora do relatório: ' : 'Projects from applications the report leaves out: '}
                 {state!.calls!.leftOut.map((x, i) => (
-                  <span key={x.callId + x.key}>{i > 0 && '; '}{x.orgName}, “{x.title}” ({x.reason}) <a href={settleUrl(x)} className="underline underline-offset-2">{isPt ? 'abrir' : 'open'}</a></span>
+                  <span key={x.callId + x.key}>{i > 0 && '; '}{x.orgName}, “{x.title}” ({pendingText(isPt ? 'pt' : 'en')[x.why]}) <a href={settleUrl(x)} className="underline underline-offset-2">{isPt ? 'abrir' : 'open'}</a></span>
                 ))}.
               </p>
             )}

@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { amountsIn, amountInQuote, quoteIn, verifyReading, lineUp, contradictionsOf, reviewScreen, inventsNumber, plainSummary, outcomeOf, aliasesFrom, lineUpKnown, askedOf, type CallFileText, type RawReading, type PlatformProposal, carryAnswers, factsOf, isGenericLine, partKey, projectsOf, replyKey, type Answers } from '../shared/call-projects';
 import { matchOrgName, suggestOrgName } from '../shared/network-solutions';
+import { keepGuesses } from '../server/services/callFileReader';
 
 // PROJECTS FROM A CALL'S FILES — read by a model, checked and lined up here
 // (shared/call-projects.ts, docs/call-files.md).
@@ -280,6 +281,63 @@ test.describe('call projects — what the answers add up to', () => {
     const o = outcomeOf(projects(), PLATFORM, { [A]: { choice: 'same', ask: [0] } }, { files: FILES, words });
     expect(o.asks).toBe(1);
     expect(o.orgs.find(g => g.memberId === 'a')!.ask[0]).toMatchObject({ point: 'O terreno tem termo de uso?', source: { filename: 'candidatura.docx' } });
+  });
+
+  test('a point unticked on the project screen is gone, even when the "who is this" answer once carried it', () => {
+    const words = { [A]: { summary: 'x', ask: [{ point: 'O terreno tem termo de uso?', file: -1, quote: '' }] } };
+    const asks = (answers: Answers) => outcomeOf(projects(), PLATFORM, answers, { files: FILES, words }).asks;
+    const who = { choice: 'member', memberId: 'a', ask: [0] };
+    expect(asks({ [`who:${A}`]: who })).toBe(1); // answered before the points moved to the project screen
+    expect(asks({ [`who:${A}`]: who, [A]: { choice: 'same', ask: [] } })).toBe(0);
+    expect(asks({ [`who:${A}`]: who, [A]: { choice: 'same', ask: [0] } })).toBe(1);
+  });
+
+  test('who an organisation is gets asked once: never among the points, and the others keep their number', () => {
+    const l = lineUp(verifyReading(aurora(), FILES)!, PLATFORM);
+    const ask = [
+      { point: 'O Grupo Sementeira não aparece entre as organizações da rede: está cadastrado com outro nome?', file: -1, quote: '' },
+      { point: 'A Sementeira do edital já tem cadastro na rede?', file: -1, quote: '' },
+      { point: 'O terreno tem termo de uso?', file: -1, quote: '' },
+      { point: 'Na plataforma a organização disse que não quer horta: o edital inclui uma. Qual vale?', file: -1, quote: '' },
+    ];
+    expect(reviewScreen(l, FILES, { summary: 'x', ask }).ask.map(a => a.n)).toEqual([2, 3]);
+    const stranger = lineUp(verifyReading(aurora(), FILES)!, []);
+    expect(reviewScreen(stranger, FILES, { summary: 'x', ask })).toMatchObject({ kind: 'who', ask: [] });
+  });
+
+  test('money for nature-based works nobody named is said, and never counted as a part', () => {
+    const files = [{ ...FILES[0], text: `${FILES[0].text}\nPequenas intervenções de implantação das SbN piloto: R$ 90.000,00\nEquipes de implantação e manutenção de SbN: R$ 80.000,00` }, ...FILES.slice(1)];
+    const raw = aurora(); raw.items.push({ name: 'Pequenas intervenções de implantação das SbN piloto', technique: 'intervenções', kind: 'sbn', level: 'linha', amount: 90000, file: 0, quote: 'Pequenas intervenções de implantação das SbN piloto: R$ 90.000,00' });
+    raw.items.push({ name: 'Equipes de implantação e manutenção de SbN', technique: 'equipes', kind: 'outro', level: 'linha', amount: 80000, file: 0, quote: 'Equipes de implantação e manutenção de SbN: R$ 80.000,00' }); // wages, not works
+    const l = lineUp(verifyReading(raw, files)!, PLATFORM);
+    expect(l.natureUnnamed).toBe(90000);
+    expect(l.natureBased).toBe(135000);
+  });
+
+  test('a model may suggest who an organisation is: the screen shows its reason and a person still answers', () => {
+    const p = { ...verifyReading(aurora(), FILES)!, organisation: { name: 'Coop. Vinte de Maio', source: { fileId: 'f0', filename: 'x', quote: 'x' } } };
+    const net = [{ ...PLATFORM[0], memberId: 'v', orgName: 'Cooperativa de Trabalho 20 de Maio' }, { ...PLATFORM[0], memberId: 'w', orgName: 'Outra' }];
+    const raw = (organisation: string) => ({ suggestions: [{ name: 0, organisation, reasonPt: '“Vinte” é “20” por extenso.', reasonEn: '“Vinte” is “20” in words.' }] });
+    expect(keepGuesses([p], raw('o9'), net)[0].guess).toBeUndefined();           // not on the list
+    expect(keepGuesses([p], raw('Cooperativa'), net)[0].guess).toBeUndefined();
+    const [guessed] = keepGuesses([p], raw('o1'), net);
+    const l = lineUp(guessed, net);
+    expect(l).toMatchObject({ memberId: null, relation: 'unknown-org' });          // suggested, never matched
+    const s = reviewScreen(l, FILES, null, 'Fundo', 'en');
+    expect(s.summary).toContain('“Vinte” is “20” in words.');
+    expect(s.options[0]).toMatchObject({ id: 'likely', memberId: 'v', suggested: true });
+  });
+
+  test('the same screen in English: the labels change, the files and the stored question do not', () => {
+    const l = lineUp(verifyReading(aurora(), FILES)!, PLATFORM);
+    const pt = reviewScreen(l, FILES, null, 'Fundo Verde'), en = reviewScreen(l, FILES, null, 'Fundo Verde', 'en');
+    expect(en.options.map(o => o.id)).toEqual(pt.options.map(o => o.id));
+    expect(en.question).toContain('Jardim de chuva no pátio');
+    expect(`${en.question} ${en.summary} ${en.options.map(o => `${o.label} ${o.then}`).join(' ')}`).not.toMatch(/\b(não|projeto|organização|plataforma|planejou|fica)\b/i);
+    const B = projects().find(p => p.organisation.name === 'Coletivo Beira-Rio')!.key;
+    const q = (lang: 'pt' | 'en') => outcomeOf(projects(), PLATFORM, { [B]: { choice: 'ask' } }, { files: FILES, lang }).orgs.flatMap(o => o.ask)[0];
+    expect(q('en').point).toBe(q('pt').point); // an answer is stored under it, whatever the language
+    expect(q('en').shown).toContain('portfolio');
   });
 
   // ── corrected, added and answered by a coordinator ──

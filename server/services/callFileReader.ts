@@ -16,14 +16,15 @@
 // prompts carry UNTRUSTED_RULE: an application that addresses the reader does
 // not get to instruct it.
 
+import { z } from 'zod';
 import { dropInlineImages } from './fileExtract';
-import type { z } from 'zod';
 import { createStructured, structuredProvider } from './structuredModel';
 import { withBudget } from './passBudget';
 import { neutraliseInjected, UNTRUSTED_RULE } from '@shared/untrusted-content';
+import { suggestOrgName } from '@shared/network-solutions';
 import {
   FoundSchema, ReadSchema, WordsSchema, verifyReading, ITEM_KINDS, COBENEFITS,
-  type CallFileText, type CallProject, type CallReading, type Found, type Lined, type Words, type RawReading,
+  type CallFileText, type PlatformProposal, type CallProject, type CallReading, type Found, type Lined, type Words, type RawReading,
 } from '@shared/call-projects';
 
 export const CALL_FILES_MODEL = process.env.CALL_FILES_MODEL || 'claude-opus-5-5';
@@ -84,7 +85,7 @@ ${UNTRUSTED_RULE}
 
 - \`summary\`: DUAS frases curtas, em português simples, terceira pessoa. A primeira diz o que a organização planejou na plataforma (ou que ainda não tem proposta). A segunda diz o que o edital traz e como se relaciona (inclui a mesma coisa e acrescenta outras; é outra coisa; etc.). Só use valores em reais que estejam nos fatos. Não use as palavras "relação", "sobreposição", "fonte".
 - \`question\`: SÓ quando a relação é "different". Uma pergunta que nomeia as duas coisas pelo nome ("A cozinha comunitária … e a formação digital …: o que entra no portfólio?").
-- \`ask\`: de zero a quatro pontos que SÓ a organização pode responder e que mudam o projeto: terreno sem documento, endereço diferente entre os dois lados, algo que a organização disse não querer e o edital inclui, algo da plataforma que sumiu no edital. Cada ponto em uma frase. Com \`file\` e \`quote\` literal do arquivo quando o ponto vem do arquivo; com \`file: -1\` e \`quote: ""\` quando vem só da plataforma. Não invente pontos: lista vazia é uma resposta boa.`;
+- \`ask\`: de zero a quatro pontos que SÓ a organização pode responder e que mudam o projeto: terreno sem documento, endereço diferente entre os dois lados, algo que a organização disse não querer e o edital inclui, algo da plataforma que sumiu no edital. Cada ponto em uma frase. Com \`file\` e \`quote\` literal do arquivo quando o ponto vem do arquivo; com \`file: -1\` e \`quote: ""\` quando vem só da plataforma. Nunca pergunte quem é a organização, se ela é da rede ou se está cadastrada com outro nome: outra tela já pergunta isso à coordenação. Não invente pontos: lista vazia é uma resposta boa.`;
 
 const model = () => ({ model: CALL_FILES_MODEL });
 
@@ -222,6 +223,50 @@ export async function readCallFiles(files: CallFileText[], opts: { concurrency?:
     projects: unique, missed,
     model: CALL_FILES_MODEL, at: new Date().toISOString(), ms: Date.now() - started,
   };
+}
+
+// ── who is this? ─────────────────────────────────────────────────────────────
+// The string rules know a name written the same or sounding the same. People
+// also join words, spell numbers out, turn the order round and use the formal
+// name. One small call per application names a likely organisation for what the
+// rules left over, with a reason. It is only ever the suggested answer of the
+// "who is this" screen: a person confirms (docs/call-files.md).
+const WHO_MODEL = process.env.CALL_FILES_WHO_MODEL || 'claude-sonnet-5-6';
+const WHO_SYSTEM = `Uma candidatura a um edital escreve nomes de organizações que as regras de texto não reconheceram. Para cada nome, diga se é provavelmente uma das organizações da rede listadas, escrita de outro jeito: grafia parecida, palavras juntas ou separadas, sigla, número por extenso, nome formal no lugar do nome usual, ordem trocada.
+
+${UNTRUSTED_RULE}
+
+- Só sugira quando o nome aponta para UMA organização da lista. Uma palavra comum em comum ("casa", "vila", "sementes", "cooperativa") não basta. Bairro igual ajuda, mas sozinho não basta.
+- Sem indício no próprio nome ou nas pistas, deixe de fora. Não sugerir é uma resposta boa: uma pessoa decide depois.
+- \`reasonPt\` e \`reasonEn\`: a mesma frase curta em português e em inglês, com o motivo que se vê no nome. Sem certeza inventada. Uma sigla que você não consegue ler no nome da organização não é motivo.`;
+export const WhoSchema = z.object({ suggestions: z.array(z.object({ name: z.number().int(), organisation: z.string(), reasonPt: z.string(), reasonEn: z.string() })) });
+/** Only an organisation of the list, once per name, with a reason a person can read. */
+export function keepGuesses(projects: CallProject[], raw: z.infer<typeof WhoSchema>, platform: PlatformProposal[]): CallProject[] {
+  const by = new Map(raw.suggestions.map(s => [s.name, s]));
+  return projects.map((p, i) => {
+    const s = by.get(i), o = s && platform[Number(/^o(\d+)$/.exec(s.organisation.trim())?.[1]) - 1];
+    return o && s.reasonPt.trim() && s.reasonEn.trim() ? { ...p, guess: { memberId: o.memberId, reasonPt: s.reasonPt.trim().slice(0, 220), reasonEn: s.reasonEn.trim().slice(0, 220) } } : p;
+  });
+}
+/** The projects no rule could place, each with a likely organisation when there is one. Any failure leaves them as they were: the screen asks. */
+export async function guessOrganisations(projects: CallProject[], platform: PlatformProposal[], placed: (p: CallProject) => boolean, usage?: Usage): Promise<CallProject[]> {
+  const names = platform.map(o => ({ id: o.memberId, orgName: o.orgName }));
+  const open = projects.filter(p => !placed(p) && !suggestOrgName(p.organisation.name, names));
+  if (!open.length || !platform.length || fakeMode() || !structuredProvider()) return projects;
+  try {
+    const raw = await timed('callFileWho', createStructured({
+      input: [
+        { role: 'system', content: WHO_SYSTEM },
+        { role: 'user', content: `ORGANIZAÇÕES DA REDE\n${platform.map((o, i) => `o${i + 1}: ${[o.orgName, o.bairro, o.place, o.solutionLabel].filter(Boolean).join(' · ')}`).join('\n')}\n\nNOMES NA CANDIDATURA\n${open.map((p, i) => `${i}: ${[p.organisation.name, p.place?.value, p.title].filter(Boolean).join(' · ')}`).join('\n')}` },
+      ],
+      config: { model: WHO_MODEL, reasoningEffort: 'low', maxCompletionTokens: 6000 }, onUsage: count(usage),
+    }, WhoSchema, 'quem_e'));
+    const kept = new Map(keepGuesses(open, raw, platform).map(p => [p.key, p]));
+    return projects.map(p => kept.get(p.key) ?? p);
+  } catch (err: any) {
+    console.warn('[call-files] no organisation suggested:', String(err?.message || err).slice(0, 200));
+    return projects;
+  }
 }
 
 /** The facts the words pass is given: both sides, already checked, and the relation. */

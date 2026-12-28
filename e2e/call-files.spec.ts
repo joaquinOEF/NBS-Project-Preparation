@@ -11,6 +11,9 @@ import { TestApi } from './helpers/testApi';
 // The call, the organisations and every figure are invented. This repository
 // is public and a network's real application is not ours to publish.
 
+// The coordination works in Portuguese; one step below switches to English.
+test.use({ locale: 'pt-BR' });
+
 const SHEET = `## Ficha 1 — Associação Aurora
 Subprojeto: Quintal que Bebe a Chuva
 Valor total do subprojeto: R$ 800.000,00
@@ -149,6 +152,33 @@ test.describe("a call's files — from upload to what the answers add up to", ()
     await expect(page.getByTestId('call-review-step')).toHaveAttribute('data-key', aurora.key);
     await expect(page.getByTestId('tag-call').first()).toContainText('novo · Fundo Teste');
     await page.keyboard.press('Escape');
+
+    // In English every label the platform writes is English: the review, the table and why a row is open.
+    await page.evaluate(() => (window as any).localStorage.setItem('i18nextLng', 'en'));
+    await page.reload();
+    await page.getByTestId('view-projects').click();
+    await expect(page.getByTestId('call-files')).toContainText('Add an application');
+    await expect(page.getByTestId('call-pending').first()).toContainText('waiting for the organisation');
+    await expect(page.getByTestId('call-outcome')).not.toContainText(/organização|conferido|em aberto|Pedido ao/);
+    await page.getByTestId('call-review-open').click();
+    await page.getByTestId('call-review-next').click();
+    await expect(page.getByTestId('call-review-question')).toContainText('Does the Fundo Teste project go into');
+    await expect(page.getByTestId('call-review-step')).not.toContainText(/Pergunt|Tem algo|já na plataforma|Próximo/);
+    await page.keyboard.press('Escape');
+
+    // A new reading that fails leaves the earlier one in reach, and says so without the technical error.
+    await page.route(/\/call-files$/, async route => {
+      const response = await route.fetch(); const j = await response.json();
+      await route.fulfill({ response, json: { calls: j.calls.map((c: any) => ({ ...c, status: 'failed', error: 'provider 500: {"x":1}' })) } });
+    });
+    await page.reload();
+    await page.getByTestId('view-projects').click();
+    await expect(page.getByTestId('call')).toHaveAttribute('data-status', 'failed');
+    await expect(page.getByTestId('call')).toContainText('The earlier reading still stands');
+    await expect(page.getByTestId('call')).not.toContainText('provider 500');
+    await expect(page.getByTestId('call-review-open')).toBeVisible();
+    await expect(page.getByTestId('call-outcome')).toBeVisible();
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
 
     // Removing the call removes its files, its reading and every answer.
     expect((await page.request.delete(`${base}/${callId}`)).ok()).toBe(true);
