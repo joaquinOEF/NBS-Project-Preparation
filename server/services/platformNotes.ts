@@ -27,13 +27,17 @@ export function platformNotes(f: SynergyFacts): string[] {
   return L.map(l => neutraliseInjected(l).text.replace(/\s+/g, ' ').trim()).filter(Boolean);
 }
 
+/** Whose the land is, in the words of the option they chose. */
+export const platformTenure = (f: SynergyFacts, lang: 'pt' | 'en'): string | null => (f.tenure ? cboDisplayValue('intervention_site', 'land_tenure', f.tenure, lang) || f.tenure : null);
+
 /** The same, short and labelled in the reader's language, for a coordinator's page (shared/call-overview.ts). Never the organisation's contact, never a score. */
 export function platformSaid(f: SynergyFacts, lang: 'pt' | 'en'): Array<{ label: string; text: string }> {
   const say = (pt: string, en: string) => (lang === 'en' ? en : pt);
   const label = (id: string) => (lang === 'en' && getSolution(id)?.en.label) || name(id);
   const L: Array<{ label: string; text: string }> = [];
   if (f.tested?.length) L.push({ label: say('Testou no Encontro 3', 'Tried in Workshop 3'), text: f.tested.map(t => `${label(t.id)}${t.reaction ? ` (${REACTION[t.reaction][lang].toLowerCase()})` : ''}`).join('; ') });
-  if (f.tenure) L.push({ label: say('Terreno, segundo a organização', 'Land, according to the organisation'), text: cboDisplayValue('intervention_site', 'land_tenure', f.tenure, lang) || f.tenure });
+  const tenure = platformTenure(f, lang);
+  if (tenure) L.push({ label: say('Terreno, segundo a organização', 'Land, according to the organisation'), text: tenure });
   if (f.visitPt) L.push({ label: say('Visita técnica', 'Technical visit'), text: f.visitPt });
   return L;
 }

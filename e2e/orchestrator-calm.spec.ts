@@ -32,9 +32,11 @@ test('nothing destructive on the surface; the panel and the map remember being o
   await expect(page.locator('.leaflet-container').first()).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('region-tab-solutions')).toHaveCount(0);
 
-  // Before any encontro is open, the first is the one expanded.
+  // The encontros have their own page. Before any is open, the first is the one expanded.
+  await page.getByTestId('view-workshops').click();
   await expect(page.getByTestId('workshop-toggle-0')).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByTestId('workshop-toggle-1')).toHaveAttribute('aria-expanded', 'false');
+  await page.getByTestId('view-orgs').click();
 
   // Open the panel and the map; both are remembered across a reload.
   await page.getByTestId('button-advanced-tools').click();

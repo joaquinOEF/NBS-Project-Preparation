@@ -15,6 +15,7 @@
  */
 import { WORRY_SUBTYPES } from '@shared/site-knowledge';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useTranslation } from 'react-i18next';
@@ -371,7 +372,10 @@ function CohortDoctorPanel({ coordinatorSlug, stats, variant = 'line' }: {
   );
 }
 
-function SynergyPanel({ cohortId, coordinatorSlug = null, excluded = 0 }: { cohortId: string | null; coordinatorSlug?: string | null; excluded?: number }) {
+/** The page's three parts, one at a time: the calendar, the organisations, the projects made with them. */
+type PageView = 'workshops' | 'orgs' | 'projects';
+
+function SynergyPanel({ cohortId, coordinatorSlug = null, excluded = 0, filesSlot = null }: { cohortId: string | null; coordinatorSlug?: string | null; excluded?: number; /** Draws the coordination's files with the page's other files; what the report does with them stays here. */ filesSlot?: HTMLElement | null }) {
   const { t, i18n } = useTranslation();
   const isPt = i18n.language?.startsWith('pt');
   const [state, setState] = useState<{ status: string; report: any; finishedAt?: string; stale?: boolean; calls?: { changed: number; leftOut: Array<LeftOut & { reason: string }> } | null } | null>(null);
@@ -520,7 +524,7 @@ function SynergyPanel({ cohortId, coordinatorSlug = null, excluded = 0 }: { coho
               </p>
             )}
 
-            {coordinatorSlug && <NetworkFiles slug={coordinatorSlug} isPt={!!isPt} onSelection={onFiles} />}
+            {coordinatorSlug && filesSlot && createPortal(<NetworkFiles slug={coordinatorSlug} isPt={!!isPt} onSelection={onFiles} />, filesSlot)}
 
             {/* What the next report should focus on. The buttons choose what
                 prints; the platform's whole record is read either way. */}
@@ -635,7 +639,7 @@ function SynergyPanel({ cohortId, coordinatorSlug = null, excluded = 0 }: { coho
               ? (isPt ? 'Analisando…' : 'Analysing…')
               : report
                 ? (isPt ? 'Rodar de novo' : 'Run again')
-                : (isPt ? 'Mapear sinergias' : 'Map synergies')}
+                : (isPt ? 'Fazer o relatório' : 'Make the report')}
           </button>
         </div>
       </div>
@@ -1486,17 +1490,20 @@ export default function OrchestratorLandingPage() {
   // A simulation in flight shows its progress where it was started.
   useEffect(() => { if (sim.busy.size > 0) setAdvancedOpen(true); }, [sim.busy.size, setAdvancedOpen]);
 
-  // Organizações | Projetos. The choice rides in the URL (?view=projects) for
+  // Encontros | Organizações | Projetos. The choice rides in the URL (?view=projects) for
   // the same reason the cohort does: a reload must land where the coordinator
   // was, and a link to "the projects" must be sendable.
-  const [view, setView] = useState<'orgs' | 'projects'>(() => {
+  const [view, setView] = useState<PageView>(() => {
     if (typeof window === 'undefined') return 'orgs';
-    return new URLSearchParams(window.location.search).get('view') === 'projects' ? 'projects' : 'orgs';
+    const asked = new URLSearchParams(window.location.search).get('view');
+    return asked === 'projects' || asked === 'workshops' ? asked : 'orgs';
   });
-  const switchView = (v: 'orgs' | 'projects') => {
+  // Where the coordination's files are drawn on the Projects page.
+  const [filesSlot, setFilesSlot] = useState<HTMLElement | null>(null);
+  const switchView = (v: PageView) => {
     setView(v);
     const url = new URL(window.location.href);
-    if (v === 'projects') url.searchParams.set('view', 'projects'); else url.searchParams.delete('view');
+    if (v === 'orgs') url.searchParams.delete('view'); else url.searchParams.set('view', v);
     window.history.replaceState(null, '', url.toString());
   };
   const [createProjectOpen, setCreateProjectOpen] = useState(false);
@@ -2015,9 +2022,9 @@ export default function OrchestratorLandingPage() {
                 )}
               </Button>
             )}
-            <Button variant="ghost" size="sm" onClick={switchRole} data-testid="button-orchestrator-switch-role">
-              <ArrowLeft className="w-4 h-4 mr-2" />
-              {t('orchestrator.switchRole')}
+            <Button variant="ghost" size="sm" onClick={switchRole} data-testid="button-orchestrator-switch-role" aria-label={t('orchestrator.switchRole') as string}>
+              <ArrowLeft className="w-4 h-4 sm:mr-2" />
+              <span className="hidden sm:inline">{t('orchestrator.switchRole')}</span>
             </Button>
           </div>
         </div>
@@ -2053,6 +2060,27 @@ export default function OrchestratorLandingPage() {
       />
 
       <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-10">
+        <nav className="-mt-4 mb-6 flex gap-1 overflow-x-auto border-b" data-testid="orchestrator-view-switch">
+          {([
+            ['workshops', t('orchestrator.views.workshops'), null],
+            ['orgs', t('orchestrator.views.orgs', { defaultValue: 'Organisations' }), members.length],
+            ['projects', t('orchestrator.views.projects', { defaultValue: 'Projects' }), cohortProjects.filter(p => !p.archivedAt).length],
+          ] as const).map(([key, label, n]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => switchView(key)}
+              aria-pressed={view === key}
+              data-testid={`view-${key}`}
+              className={`-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-[14px] font-semibold transition-colors ${
+                view === key ? 'border-emerald-600 text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              {label}
+              {n !== null && n > 0 && <span className="rounded-full bg-foreground/10 px-1.5 text-[11px] tabular-nums">{n}</span>}
+            </button>
+          ))}
+        </nav>
         {/* Cohort header — singleton model. One cohort for the pilot,
             no slug to manage. Reset (with confirmation) wipes members and
             restores the default workshop cadence. */}
@@ -2255,7 +2283,7 @@ export default function OrchestratorLandingPage() {
             organisation on it, as a thumbnail. "Expandir" grows the SAME map
             to full height with Mapa / Soluções / Casos — remembered per browser.
             The map is the one thing that says where this programme is. */}
-        <section className="mb-4" data-testid="overview-hero">
+        {view === 'orgs' && <section className="mb-4" data-testid="overview-hero">
           <Tabs value={regionTab} onValueChange={v => setRegionTab(v as typeof regionTab)} className="w-full">
           <div className={`grid gap-3 ${mapOpen ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]'}`}>
             <div className="relative overflow-hidden rounded-2xl text-white shadow-sm">
@@ -2363,11 +2391,10 @@ export default function OrchestratorLandingPage() {
             </div>
           </div>
           </Tabs>
-        </section>
+        </section>}
 
-        {/* The encontros — their own card now, under the overview: the
-            first screen is the cohort at a glance, the calendar right below. */}
-        <div className="mb-10 rounded-xl border border-foreground/10 bg-card/60 px-4 py-3" data-testid="encontros-card">
+        {/* The encontros — a page of their own (refine 2026-12-28, F3). */}
+        {view === 'workshops' && <div className="mb-10 rounded-xl border border-foreground/10 bg-card/60 px-4 py-3" data-testid="encontros-card">
           <WorkshopCadence
             workshops={workshops}
             accessByPhase={accessByPhase}
@@ -2375,7 +2402,7 @@ export default function OrchestratorLandingPage() {
             onCloseWorkshop={handleCloseWorkshop}
             onUpdateWorkshops={handleUpdateWorkshops}
           />
-        </div>
+        </div>}
 
 
         {/* ── The W3 portfolio ─────────────────────────────────────────────
@@ -2386,7 +2413,7 @@ export default function OrchestratorLandingPage() {
 
             Hidden until at least one org has been through W3 — an empty
             "0 pronto pra orçar" on a cohort still in W2 reads as failure. */}
-        {w3Stats.scoped.length > 0 && (
+        {view === 'workshops' && w3Stats.scoped.length > 0 && (
           <div className="mb-10" data-testid="w3-portfolio">
             <SectionHeader
               icon={Target}
@@ -2438,13 +2465,13 @@ export default function OrchestratorLandingPage() {
         )}
 
         {/* Section heading */}
-        <SectionHeader
+        {view === 'orgs' && <SectionHeader
           icon={Network}
           tone="blue"
           title={t('orchestrator.demo.portfolioTitle')}
           meta={t('orchestrator.demo.portfolioSubtitle')}
           actions={<>
-            {view === 'orgs' && members.length > 0 && cohort?.coordinatorSlug && (
+            {members.length > 0 && cohort?.coordinatorSlug && (
               <Button asChild size="sm" variant="outline">
                 <a
                   href={`/api/cohort/${cohort.coordinatorSlug}/profiles`}
@@ -2458,44 +2485,13 @@ export default function OrchestratorLandingPage() {
                 </a>
               </Button>
             )}
-            {view === 'orgs' && members.length > 0 && cohort?.coordinatorSlug && (
+            {members.length > 0 && cohort?.coordinatorSlug && (
               <PublicationDownloadButton coordinatorSlug={cohort.coordinatorSlug} />
             )}
           </>}
-        />
+        />}
 
         <div className="flex flex-col gap-5">
-
-          {/* Organizações | Projetos — below the map, where the roster lives.
-              Everything above (stats, diagnosis, synergies, the Encontro 3
-              piles, the map) is the cohort's and stays in both views; only
-              what is listed here swaps: the organisations, or the projects
-              made of them (docs/projects.md). */}
-          <div className="mb-3 flex items-center gap-3" data-testid="orchestrator-view-switch">
-            <div className="inline-flex rounded-lg border border-foreground/10 bg-muted/40 p-0.5">
-              {([
-                ['orgs', t('orchestrator.views.orgs', { defaultValue: 'Organisations' }), members.length],
-                ['projects', t('orchestrator.views.projects', { defaultValue: 'Projects' }), cohortProjects.filter(p => !p.archivedAt).length],
-              ] as const).map(([key, label, n]) => {
-                const on = view === key;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => switchView(key)}
-                    aria-pressed={on}
-                    data-testid={`view-${key}`}
-                    className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-[13px] font-semibold transition-colors ${
-                      on ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    {label}
-                    <span className={`rounded-full px-1.5 text-[11px] tabular-nums ${on ? 'bg-emerald-600 text-white' : 'bg-foreground/10'}`}>{n}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
 
           {view === 'projects' && (
             <ProjectsView
@@ -2508,14 +2504,9 @@ export default function OrchestratorLandingPage() {
               onShare={shareProject}
               onArchive={handleArchiveProject}
               onDelete={setProjectDeleteTarget}
+              filesSlot={setFilesSlot}
+              report={<SynergyPanel cohortId={cohort?.id ?? null} coordinatorSlug={cohort?.coordinatorSlug ?? null} excluded={projects.filter(p => p.excludeFromPortfolio).length} filesSlot={filesSlot} />}
             />
-          )}
-          {/* The synergy reading feeds "Começar por" on the board — it lives
-              with the projects, not above the whole page. */}
-          {view === 'projects' && (
-            <div className="mt-6">
-              <SynergyPanel cohortId={cohort?.id ?? null} coordinatorSlug={cohort?.coordinatorSlug ?? null} excluded={projects.filter(p => p.excludeFromPortfolio).length} />
-            </div>
           )}
 
           {/* Participants, grouped by who has to act next (refine 2026-10-17, R1):

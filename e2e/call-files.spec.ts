@@ -158,6 +158,7 @@ test.describe("a call's files — from upload to what the answers add up to", ()
     await page.reload();
     await page.getByTestId('view-projects').click();
     await expect(page.getByTestId('call-files')).toContainText('Add an application');
+    await page.getByTestId('call-checks').locator('> summary').click();
     await expect(page.getByTestId('call-pending').first()).toContainText('waiting for the organisation');
     await expect(page.getByTestId('call-outcome')).not.toContainText(/organização|conferido|em aberto|Pedido ao/);
     await page.getByTestId('call-review-open').click();
@@ -177,7 +178,7 @@ test.describe("a call's files — from upload to what the answers add up to", ()
     await expect(page.getByTestId('call')).toContainText('The earlier reading still stands');
     await expect(page.getByTestId('call')).not.toContainText('provider 500');
     await expect(page.getByTestId('call-review-open')).toBeVisible();
-    await expect(page.getByTestId('call-outcome')).toBeVisible();
+    await expect(page.getByTestId('call-checks')).toBeVisible();
     await page.unrouteAll({ behavior: 'ignoreErrors' });
 
     // Removing the call removes its files, its reading and every answer.
@@ -311,6 +312,35 @@ test.describe("a call's files — from upload to what the answers add up to", ()
     const one = await (await page.request.get(`${base}/${callId}/overview/print?project=${encodeURIComponent(o.projects[0].key)}`)).text();
     expect(one).toContain('Quintal que Bebe a Chuva'); expect(one).not.toContain('Telhado vivo');
     expect((await page.request.get(`${base}/${callId}/overview/print?project=nada`)).status()).toBe(404);
+
+    // The page: the application first, nothing to answer, each project one click away.
+    await page.goto('/orchestrator?view=projects');
+    await expect(page.getByTestId('app-lead')).toContainText('3 projetos, R$ 1.600.000 pedidos ao todo. A candidatura prevê 9.', { timeout: 20_000 });
+    await expect(page.getByTestId('app-finding-land')).toBeVisible();
+    await expect(page.getByTestId('app-confirmed')).toContainText('0 de 3');
+    await page.getByTestId('app-row-open').first().click();
+    await expect(page.getByTestId('app-project-title')).toHaveText('Quintal que Bebe a Chuva');
+    await expect(page.getByTestId('app-project')).toContainText('40 moradores');
+    // Its check opens from here, on this project; closing it leaves the page where it was.
+    await page.getByTestId('app-project-review').click();
+    await expect(page.getByTestId('call-review-step')).toHaveAttribute('data-key', o.projects[0].reviewKey);
+    await page.keyboard.press('Escape');
+    await page.getByTestId('app-project-back').click();
+    await expect(page.getByTestId('app-row')).toHaveCount(3);
+    // The parts open and close in any order, and a closed one stays closed.
+    await page.getByTestId('projects-form-toggle').click();
+    await expect(page.getByTestId('projects-form-toggle')).toHaveAttribute('aria-expanded', 'false');
+    await page.reload();
+    await expect(page.getByTestId('projects-form-toggle')).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByTestId('projects-use-toggle')).toHaveAttribute('aria-expanded', 'true');
+    // The other files of the network sit with the applications.
+    await expect(page.getByTestId('projects-gather').getByTestId('network-files')).toBeVisible();
+    // A second application brings the comparison, without a reload.
+    await page.getByTestId('call-add').click();
+    await page.getByTestId('call-label').fill('Fundo Dois');
+    await page.getByTestId('call-file-input').setInputFiles(upload('outra.txt', SHEET.split('## Ficha 2')[0]));
+    await expect(page.getByTestId('app-compare')).toContainText('Fundo Dois', { timeout: 30_000 });
+    await expect(page.getByTestId('app-overview')).toHaveCount(2);
 
     // Nobody without this network's account gets any of the three.
     const other = await browser.newContext();

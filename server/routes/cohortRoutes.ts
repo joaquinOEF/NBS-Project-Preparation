@@ -65,7 +65,7 @@ import { synergyFactsFrom, synergyExtrasFrom, interestOf, type SynergyFacts } fr
 import { proposeSolutionsTable, applyReview, crossAnalysis, doubtsIn, coordinationNoteFor, type SolutionsTable, type PlatformSide, type Hazard3, type CoordinationNote } from '@shared/network-solutions';
 import { networkScope, gridsOf } from '../services/networkFiles';
 import { guessOrganisations, asCallFile, readCallFiles, wordsFor, newUsage } from '../services/callFileReader';
-import { platformNotes, platformSaid } from '../services/platformNotes';
+import { platformNotes, platformSaid, platformTenure } from '../services/platformNotes';
 import { lineUp, lineUpKnown, reviewScreen, contradictionsOf, outcomeOf, aliasesFrom, aliasKey, applyFix, carryAnswers, factsOf, isStale, lostFix, partKey, repliesFor, replyKey, type AddedPart, type AddedProject, type Aliases, type Fix, type PlatformProposal, type Words } from '@shared/call-projects';
 import { callContextFrom, callLine, callEvidence, changedSince, noteLines, notesFor, PENDING_PT, pendingText, type CallContext, type CallCross, type CallNote } from '@shared/call-context';
 import { cohortCallFiles, type CallAnswer } from '@shared/cohort-schema';
@@ -1905,9 +1905,9 @@ export function registerCohortRoutes(app: Express): void {
     const facts: NonNullable<OverviewInput['facts']> = {};
     for (const m of members) {
       const org = board.orgs.find(o => o.memberId === m.id);
-      let said: Array<{ label: string; text: string }> = [];
-      try { said = platformSaid(synergyFactsFrom((getCboState(m.cboStateId!)?.sections ?? stored.get(m.cboStateId!) ?? {}) as any), lang); } catch { /* an unreadable record costs its lines, not the page */ }
-      facts[m.id] = { hazards: org?.evidence?.hazards ?? [], said, plans: (org?.planLinks ?? []).map(l => ({ title: l.title, connection: l.connection })) };
+      let said: Array<{ label: string; text: string }> = [], tenure: string | null = null;
+      try { const known = synergyFactsFrom((getCboState(m.cboStateId!)?.sections ?? stored.get(m.cboStateId!) ?? {}) as any); said = platformSaid(known, lang); tenure = platformTenure(known, lang); } catch { /* an unreadable record costs its lines, not the page */ }
+      facts[m.id] = { hazards: org?.evidence?.hazards ?? [], said, tenure, plans: (org?.planLinks ?? []).map(l => ({ title: l.title, connection: l.connection })) };
     }
     return callOverview({ label: call.label, reading: call.reading!, files: await callFilesOf(call.id), platform: board.platform, answers: call.answers ?? {}, words: call.words ?? {}, aliases: await aliasesOf(cohort.id), lang, facts });
   };

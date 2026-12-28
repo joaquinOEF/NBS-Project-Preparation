@@ -13,7 +13,7 @@
 // ============================================================================
 
 import {
-  contradictionsOf, isNatureBased, isGenericLine, lineUpKnown, outcomeOf, projectsOf, reviewScreen, solutionName, squash,
+  amountsIn, contradictionsOf, isNatureBased, isGenericLine, lineUpKnown, outcomeOf, projectsOf, reviewScreen, solutionName, squash,
   type Aliases, type Answers, type CallDetail, type CallFileText, type CallItem, type CallProject, type CallReading, type Lang, type Pending,
   type PlatformProposal, type Reply, type RowState, type Source, type Words, COBENEFIT_PT, type Cobenefit,
 } from './call-projects';
@@ -36,6 +36,8 @@ export interface PlatformFacts {
   hazards: Array<{ hazard: string; level: number; source: string }>;
   /** What the organisation said or tried on the platform, and the technical visit. The label is in the reader's language, the text stays as recorded. */
   said: Array<{ label: string; text: string }>;
+  /** Whose the land is, as the organisation answered on the platform. */
+  tenure?: string | null;
   plans: Array<{ title: string; connection: string }>;
 }
 export interface OverviewProject {
@@ -192,11 +194,19 @@ export function callOverview(i: OverviewInput): CallOverview {
     }
     for (const x of notIn[n]) points.push({ text: say(`Não encontramos esta organização ${at.in(x)}, que traz valores das outras.`, `We did not find this organisation ${at.in(x)}, which gives amounts for the others.`), source: null });
     if (months.length > 1) points.push({ text: say(`O prazo aparece com durações diferentes: ${list(months.map(String), lang)} meses.`, `The duration is written differently: ${list(months.map(String), lang)} months.`), source: (p.details ?? []).filter(d => d.kind === 'prazo')[1].source });
-    if (!land) { if (read.has(p.key)) points.push({ text: say('Os arquivos não dizem de quem é o terreno.', 'The files do not say whose land it is.'), source: null }); }
-    else if (!land.documented) points.push({ text: say('Não há documento de uso do terreno nos arquivos.', 'There is no document for the use of the land in the files.'), source: land.source });
+    // What the organisation already answered here often settles what its application leaves open.
+    const told = f?.tenure ? say(` Na plataforma, a organização respondeu: “${f.tenure}”.`, ` On the platform, the organisation answered: “${f.tenure}”.`) : '';
+    if (!land) { if (read.has(p.key)) points.push({ text: say('Os arquivos não dizem de quem é o terreno.', 'The files do not say whose land it is.') + told, source: null }); }
+    else if (!land.documented) points.push({ text: say('Não há documento de uso do terreno nos arquivos.', 'There is no document for the use of the land in the files.') + told, source: land.source });
     if (!p.items.some(it => it.amount != null)) points.push({ text: say('Os arquivos não detalham o orçamento deste projeto.', 'The files give no budget lines for this project.'), source: null });
     // What only the organisation can answer, as the reading wrote it. A point about its land says again what is above.
-    for (const a of reviewScreen(l, i.files, i.words?.[p.key], i.label, lang).ask) if (land?.documented !== false || !/terreno|im[óo]vel|cess[ãa]o|autoriza/i.test(a.point)) points.push({ text: a.point, source: a.source });
+    for (const a of reviewScreen(l, i.files, i.words?.[p.key], i.label, lang).ask) {
+      if (land?.documented === false && /terreno|im[óo]vel|cess[ãa]o|autoriza/i.test(a.point)) continue;
+      // The same two amounts, already set against each other above.
+      const said = amountsIn(a.point).filter(x => x >= 100);
+      if (said.length > 1 && points.some(q => said.every(x => amountsIn(q.text).includes(x)))) continue;
+      points.push({ text: a.point, source: a.source });
+    }
     const replied = new Set((r?.org.replies ?? []).filter(q => q.projectKey === p.key).map(q => squash(q.point)));
     const seen = new Set<string>();
     const parts = p.items.filter(it => !it.group).filter(it => { const k = `${squash(it.name)}|${it.amount ?? ''}`; return !seen.has(k) && !!seen.add(k); });
@@ -210,7 +220,7 @@ export function callOverview(i: OverviewInput): CallOverview {
       land, cobenefits: p.cobenefits.map(c => (lang === 'en' ? COBENEFIT_EN : COBENEFIT_PT)[c.tag]),
       points: points.filter(q => !replied.has(squash(q.text))),
       replies: (r?.org.replies ?? []).filter(q => q.projectKey === p.key),
-      platform: own ? { solution: solutionName(own, lang), budget: own.budget, bairro: own.bairro ?? null, place: own.place ?? null, hazards: f?.hazards ?? [], said: f?.said ?? [], plans: f?.plans ?? [] } : null,
+      platform: own ? { solution: solutionName(own, lang), budget: own.budget, bairro: own.bairro ?? null, place: own.place ?? null, hazards: f?.hazards ?? [], said: f?.said ?? [], tenure: f?.tenure ?? null, plans: f?.plans ?? [] } : null,
       state: r?.row.state ?? 'open', why: r?.row.pending?.why ?? null, reviewKey: r?.row.pending?.key ?? p.key,
       corrected: !!p.addedFor || !!i.answers[`fix:${p.key}`]?.fix,
     };

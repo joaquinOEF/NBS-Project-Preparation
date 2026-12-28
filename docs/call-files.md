@@ -189,6 +189,21 @@ needed to see it or take it away. Answers and corrections given show up in it.
 - `promised` and `requirements` come from pass 1: how many projects the
   application plans, and what it asks of each.
 
+### The Projects page
+
+`/orchestrator` has three pages: Encontros, Organizações, Projetos
+(`?view=workshops|orgs|projects`). Projetos opens on the applications
+(`ApplicationOverviews.tsx`: one card each, a comparison from the second one
+on), then says what the page does with the network's own numbers, then three
+parts, **Reunir**, **Formar projetos em conjunto** and **Usar e baixar**
+(`ProjectsPageParts.tsx`). They are all open to begin with, close in any order
+and never wait for one another: how a network works is its own business. The
+check of an application is offered, never required; only what was confirmed
+goes into the reports, and the card says how many that is.
+
+An open point about the land carries what the organisation answered on the
+platform, because that often settles what its application leaves open.
+
 ## Correcting, adding, recording an answer
 
 Nothing a coordinator decides is final, and nothing left out is out of sight.

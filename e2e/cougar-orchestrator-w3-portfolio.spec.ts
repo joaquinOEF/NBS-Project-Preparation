@@ -101,7 +101,7 @@ test.describe('COUGAR — the W3 portfolio, in four piles', () => {
       });
     }
 
-    await page.goto('/orchestrator');
+    await page.goto('/orchestrator?view=workshops');
     const portfolio = page.getByTestId('w3-portfolio');
     await expect(portfolio).toBeVisible({ timeout: 30_000 });
 
@@ -113,8 +113,9 @@ test.describe('COUGAR — the W3 portfolio, in four piles', () => {
       await expect(pile).toContainText('1');
     }
 
-    // And each org's own row carries its verdict, so the board and the card
+    // On the organisations' page each org's own row carries its verdict, so the board and the card
     // cannot disagree.
+    await page.getByTestId('view-orgs').click();
     for (const o of ORGS) {
       const card = page.locator(`[data-testid="card-orchestrator-project-${ids[o.expect]}"]`);
       await expect(card.getByTestId(`w3-verdict-${ids[o.expect]}`)).toBeVisible();
@@ -168,7 +169,9 @@ test.describe('COUGAR — the W3 portfolio, in four piles', () => {
     ).toBeVisible({ timeout: 30_000 });
     // An empty "0 pronto pra orçar" on a cohort that has not run W3 reads as a
     // failing programme rather than an unstarted workshop.
-    await expect(page.getByTestId('w3-portfolio')).toHaveCount(0);
     await expect(page.getByTestId(`w3-verdict-${member.id}`)).toHaveCount(0);
+    await page.getByTestId('view-workshops').click();
+    await expect(page.getByTestId('encontros-card')).toBeVisible();
+    await expect(page.getByTestId('w3-portfolio')).toHaveCount(0);
   });
 });
