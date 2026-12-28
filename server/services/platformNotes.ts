@@ -1,0 +1,28 @@
+// What the platform holds about each organisation, as the review of an
+// application reads it (docs/call-files.md → "Words").
+//
+// The writer was asked to point out "something the organisation said it does
+// not want and the application includes", and was given the solution, the place
+// and the estimate: it could not know. These are short lines, the
+// organisation's own words and what it tried in Encontro 3, attributed.
+import type { SynergyFacts } from '@shared/w3-synergies';
+import { getSolution } from '@shared/nbs-catalog';
+import { REACTION } from '@shared/w3-tests';
+import { cboDisplayValue } from '@shared/cbo-field-catalog';
+import { neutraliseInjected } from '@shared/untrusted-content';
+
+const name = (id: string) => getSolution(id)?.pt.label ?? id;
+
+export function platformNotes(f: SynergyFacts): string[] {
+  const L: string[] = [];
+  if (f.siteName) L.push(`lugar marcado: ${f.siteName}`);
+  if (f.tenure) L.push(`de quem é o terreno, segundo a organização: ${cboDisplayValue('intervention_site', 'land_tenure', f.tenure, 'pt') || f.tenure}`);
+  if (f.ownWords.story) L.push(`nas palavras da organização, sobre o lugar: "${f.ownWords.story.slice(0, 500)}"`);
+  if (f.ownWords.whyHere) L.push(`por que ali, nas palavras da organização: "${f.ownWords.whyHere.slice(0, 400)}"`);
+  if (f.tested?.length) L.push(`testou no Encontro 3: ${f.tested.map(t => `${name(t.id)}${t.reaction ? ` (${REACTION[t.reaction].pt.toLowerCase()})` : ''}`).join('; ')}`);
+  for (const d of (f.ownWords.dug ?? []).slice(0, 4)) L.push(`perguntamos e a organização respondeu: ${d.slice(0, 350)}`);
+  for (const n of (f.fileNotesPt ?? []).slice(0, 6)) L.push(`dos arquivos da organização: ${n.slice(0, 300)}`);
+  if (f.studiesDone?.length) L.push(`estudos que a organização já tem: ${f.studiesDone.join(', ')}`);
+  if (f.visitPt) L.push(`visita técnica da coordenação: ${f.visitPt.slice(0, 400)}`);
+  return L.map(l => neutraliseInjected(l).text.replace(/\s+/g, ' ').trim()).filter(Boolean);
+}

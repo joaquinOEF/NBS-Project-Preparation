@@ -67,6 +67,28 @@ One screen per project (`reviewScreen`), by how it lines up (`lineUp`):
 Before those, one screen lists where the application gives two figures for the
 same thing (`contradictionsOf`). They are shown, not resolved.
 
+### What changed after the first coordinator used it (28 Dec 2026)
+
+- **Every fixed label is in both languages**: the client's under `callFiles.*`
+  in the locale files, the server's in `reviewScreen(…, lang)` and
+  `pendingText(lang)`. Text a model wrote or a file holds stays in its language.
+  A question is stored under its Portuguese wording (`point`) and shown as `shown`.
+- **Each question once.** "Who is this" carries no points to ask; they are on the
+  project's own screen. A point that asks who the organisation is gets dropped.
+  The project's own answer decides which points are kept, so unticking works.
+  Points keep the number the model's list gave them (`n`), so older answers hold.
+- **Money for nature-based works nobody named** (`natureUnnamed`) is said on the
+  screen, in the table and to the later AI passes. It is not a counted part.
+- **A new reading that fails leaves the earlier one in reach**, with its answers.
+- **The wording pass runs three at a time** and knows the names matched before.
+- **What the organisation said reaches the wording pass** (`platformNotes.ts`):
+  its own words, what it tried and turned down, its files, the technical visit.
+  Its prompt always asked for contradictions with these; it was never given them.
+- **A likely organisation for a name no rule placed** (`guessOrganisations`, one
+  small call per application): joined words, numbers spelled out, formal names.
+  It is the suggested answer of the "who is this" screen, with its reason. Two
+  organisations that fit equally get no suggestion. Nothing is matched by it.
+
 ## What the first real application taught (14 Dec 2026)
 
 Five runs on a two-file application (a 285,000-character Word document and a
