@@ -96,9 +96,10 @@ export const PASS_BUDGETS: PassBudget[] = [
     id: 'w3Advisor',
     env: 'CBO_ADVISOR_TIMEOUT_MS',
     capMs: 120_000,
-    measuredMs: 29_276,
-    measuredOn: '2026-09-04',
+    measuredMs: 24_248,
+    measuredOn: '2026-12-28',
     how:
+      '28 Dec 2026, Claude Sonnet 5.6 at low effort, the seven-file test kit WITH its photographs, five runs: 18.8 to 24.2 s (Sonnet 4.6 the same day: 33.2 and 41.2 s), scripts/w3-grounding-audit.ts at 13/13 each time. Before that, on Sonnet 4.6: ' +
       'Two runs against a real Humaitá record — site story, one cohort line, both approval routes, eight funding paths: 26.8 s and 29.3 s. ' +
       '⚠️ WITHOUT PHOTOGRAPHS. The live path reads up to three, so the real ceiling is above this and the cap is set with that in mind.',
     costsWhenItFires:
@@ -109,9 +110,10 @@ export const PASS_BUDGETS: PassBudget[] = [
     id: 'w3DocumentReader',
     env: 'CBO_DOC_READER_TIMEOUT_MS',
     capMs: 200_000,
-    measuredMs: 34_208,
-    measuredOn: '2026-09-21',
+    measuredMs: 11_782,
+    measuredOn: '2026-12-28',
     how:
+      '28 Dec 2026, Claude Sonnet 5.6 at low effort, one call per file, five runs over the same kit: slowest file 10.7 to 11.8 s (Sonnet 4.6 the same day: 29.6 and 31.6 s), audit at 13/13 each time. Before that, on Sonnet 4.6: ' +
       'Three live runs over the seven-file Caldas Junior test kit (four readable: a visit report, a quote, minutes, a note; ~6 k characters), 13–14 notes returned: 52.3 s beside the advisor, 54.5 s and 53.6 s alone. ' +
       'Reasoning effort low vs medium made no difference — the time is the output (a quoted passage and two sentences per note), so it grows with the number of notes, not the size of the files. ' +
       'Re-measured the same day after the prompt gained study proposals, measures and the conversation as a source (up to 16 notes): 52.1, 54.3, 55.7, 62.4, 64.2 and 65.1 s — the figure above is the slowest. ' +
