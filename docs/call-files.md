@@ -204,6 +204,22 @@ goes into the reports, and the card says how many that is.
 An open point about the land carries what the organisation answered on the
 platform, because that often settles what its application leaves open.
 
+### Everything, to take away
+
+`GET /api/cohort/:slug/projects.zip?lang=pt|en` (`server/services/projectsPackage.ts`)
+is the page as one folder, built at the click and stored nowhere: a page saying
+what is inside, one workbook (applications, suggested projects, organisations),
+the latest report, the suggested projects, a profile per organisation, each
+application with what was read and its original files, and one text file for an
+AI assistant or another document. It exists so a coordination can work its own
+way outside the platform.
+
+- The pages are HTML: the server has no PDF printer. They print to PDF from any
+  browser and open in Word.
+- Contact emails and phones saved on the platform are never in it. The original
+  files are untouched, so they may hold personal data: the first page says so.
+- An original that cannot be read back is named on the first page.
+
 ## Correcting, adding, recording an answer
 
 Nothing a coordinator decides is final, and nothing left out is out of sight.

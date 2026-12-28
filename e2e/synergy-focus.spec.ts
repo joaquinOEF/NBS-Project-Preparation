@@ -92,6 +92,7 @@ test.describe('a focused report prints what was asked', () => {
     await page.reload();
     await page.getByTestId('view-projects').click();
     await expect(page.getByTestId('synergy-focus-familia')).toBeEnabled();
+    await page.getByTestId('synergy-options').click();
     // Everything is on to begin with; switch off all but "por família".
     for (const id of ['tem-quer', 'arquivo-plataforma', 'risco', 'rede']) await page.getByTestId(`synergy-focus-${id}`).click();
     await page.getByTestId('synergy-focus-note').fill('Preparando o encontro de dezembro sobre água');
