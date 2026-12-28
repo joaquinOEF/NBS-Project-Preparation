@@ -66,7 +66,11 @@ app.use((req, res, next) => {
   // importantly only setup vite in development and after
   // setting up all the other routes so the catch-all route
   // doesn't interfere with the other routes
-  if (app.get('env') === 'development') {
+  // The e2e suite brings its own build of the client (scripts/e2e-server.mjs).
+  const e2eClient = process.env.ENABLE_TEST_ROUTES === '1' ? process.env.E2E_CLIENT_DIR : undefined;
+  if (e2eClient) {
+    serveStatic(app, e2eClient);
+  } else if (app.get('env') === 'development') {
     await setupVite(app, server);
   } else {
     serveStatic(app);

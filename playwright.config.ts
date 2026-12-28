@@ -17,9 +17,10 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  // The slow tests wait more than they compute, so six share one server well:
-  // 1,180 tests in 4 min 20 s on a 10-core Mac (28 Dec 2026), 6 min 30 s before.
-  workers: process.env.CI ? 2 : 6,
+  // The slow tests wait more than they compute, so a few share one server well.
+  // More workers cost more and finish no sooner: the same 23 tests took 30 s and
+  // 76 s of processor time with six, 32 s and 60 s with three (28 Dec 2026).
+  workers: process.env.CI ? 2 : 3,
   // HTML report (open with `npm run test:e2e:report`) + concise console list.
   reporter: [['html', { open: 'never' }], ['list']],
   // 60 s, not 30: every chip click now waits for the chip guard to arm (up to
@@ -38,12 +39,14 @@ export default defineConfig({
     storageState: { cookies: [], origins: [{ origin: baseURL, localStorage: [{ name: 'e2e-chip-guard', value: '0.1' }] }] },
     // trace = a scrubbable DOM/network timeline of the run; viewable in the
     // HTML report. Cheap default (first retry only); E2E_TRACE=on records every
-    // test. Video likewise: failures only by default, every test with
-    // E2E_VIDEO=on (the `test:e2e:video` script / scripts/e2e-local.sh). There
-    // is no Playwright CLI flag for these, so we toggle via env.
+    // test. Video only with E2E_VIDEO=on (the `test:e2e:video` script /
+    // scripts/e2e-local.sh): "failures only" still films every test and throws
+    // the film away. A failure keeps its screenshot; to see it move, run that
+    // one test again with E2E_VIDEO=on. There is no Playwright CLI flag for
+    // these, so we toggle via env.
     trace: process.env.E2E_TRACE === 'on' ? 'on' : 'on-first-retry',
     screenshot: 'only-on-failure',
-    video: process.env.E2E_VIDEO === 'on' ? 'on' : 'retain-on-failure',
+    video: process.env.E2E_VIDEO === 'on' ? 'on' : 'off',
     // If the target enforces TEST_API_SECRET, send it on every request
     // (harmless on app routes; required by /__test/*). The `request` fixture
     // inherits these headers too, so the test-API helper needs no extra wiring.
@@ -114,7 +117,8 @@ export default defineConfig({
   webServer: isRemote
     ? undefined
     : {
-        command: 'npm run dev',
+        // The app as built, not as source files: see the script.
+        command: 'node scripts/e2e-server.mjs',
         url: baseURL,
         reuseExistingServer: !process.env.CI,
         timeout: 120_000,

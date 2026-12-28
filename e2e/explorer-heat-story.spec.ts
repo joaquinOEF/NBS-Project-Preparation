@@ -16,7 +16,7 @@ test('the heat story, from an empty browser to a saved site', async ({ page }) =
 
   // The chat is open on the story, the heat map is on, the first chip is waiting.
   await expect(page.getByTestId('explorer-story-title')).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByTestId('key-map-heat')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('key-map-heat')).toHaveAttribute('aria-pressed', 'true', { timeout: 30_000 }); // the map's first load
   await expect(page).not.toHaveURL(/reset=/);
   await expect(page.locator('.intervention-site-marker')).toHaveCount(0);
   await expect(page.getByTestId('explorer-narration').first()).toContainText('Heat-wave hazard projected for 2050');
@@ -86,7 +86,7 @@ test('the three stories are one link each, and listed in the chat for a presente
   await expect(menu.getByRole('link')).toHaveCount(3);
   await expect(menu.getByTestId('explorer-story-heat')).toHaveAttribute('href', /\?story=heat$/);
   await menu.getByTestId('explorer-story-heat').click();
-  await expect(page.getByTestId('key-map-heat')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('key-map-heat')).toHaveAttribute('aria-pressed', 'true', { timeout: 30_000 }); // the map's first load
   await expect(page.getByTestId('explorer-chip-parks_heat')).toBeVisible();
   await expect(page).toHaveURL(/story=heat/);
 });
