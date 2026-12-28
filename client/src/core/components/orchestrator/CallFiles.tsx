@@ -7,7 +7,7 @@
 // amber is what the call's files add. Nothing here is shown to organisations.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Check, FileText, Loader2, Paperclip, RotateCw, Trash2 } from 'lucide-react';
+import { AlertTriangle, Check, FileText, Loader2, Paperclip, Quote, RotateCw, Trash2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/core/components/ui/dialog';
 import { Button } from '@/core/components/ui/button';
 import { useTranslation } from 'react-i18next';
@@ -52,12 +52,14 @@ const OnPlatform = () => { const { t } = useT(); return <span className={`${tagB
 const FromCall = ({ label }: { label: string }) => { const { t } = useT(); return <span className={`${tagBase} bg-amber-100 text-amber-950 dark:bg-amber-900 dark:text-amber-50`} data-testid="tag-call">{t('callFiles.tagNew', { call: label })}</span>; };
 
 /** The passage a value was read from, one click away. */
-function Passage({ source }: { source: Source | null | undefined }) {
+export function Passage({ source, quiet }: { source: Source | null | undefined; /** A mark instead of words, where every line has one. */ quiet?: boolean }) {
   const { t } = useT();
   if (!source) return null;
   return (
     <details className="ml-1.5 inline-block align-baseline text-[11.5px]">
-      <summary className="inline cursor-pointer text-primary underline-offset-2 hover:underline">{t('callFiles.seeInFile')}</summary>
+      {quiet
+        ? <summary className="inline-flex cursor-pointer list-none rounded px-0.5 align-middle text-muted-foreground/70 hover:text-primary [&::-webkit-details-marker]:hidden" title={t('callFiles.seeInFile')} aria-label={t('callFiles.seeInFile')}><Quote className="h-3 w-3" /></summary>
+        : <summary className="inline cursor-pointer text-primary underline-offset-2 hover:underline">{t('callFiles.seeInFile')}</summary>}
       <span className="mt-1 block max-w-[60ch] border-l-2 border-amber-400 bg-amber-50 px-2 py-1 italic dark:bg-amber-950/40">“{source.quote}”</span>
       <span className="text-muted-foreground">{source.filename}</span>
     </details>
@@ -551,6 +553,15 @@ export function CallFiles({ slug }: { slug: string }) {
   const reading = (calls ?? []).some(c => c.status === 'reading');
   useEffect(() => { if (!reading) return; const timer = setInterval(() => void load(), 4000); return () => clearInterval(timer); }, [reading, load]);
 
+  // What was read is shown above (ApplicationOverviews): it follows each reading that ends, and opens a check here.
+  const readings = calls?.map(c => `${c.id}${c.readAt}${c.files.length}`).join();
+  useEffect(() => { if (readings !== undefined) window.dispatchEvent(new Event('call-files-read')); }, [readings]);
+  useEffect(() => {
+    const on = (e: Event) => { const d = (e as CustomEvent<{ callId: string; key: string | null }>).detail; setStartAt(d.key); setReview(d.callId); };
+    window.addEventListener('call-review', on);
+    return () => window.removeEventListener('call-review', on);
+  }, []);
+
   const send = async (files: FileList | null) => {
     if (!files?.length) return;
     setBusy(true); setFailed(null);
@@ -576,7 +587,7 @@ export function CallFiles({ slug }: { slug: string }) {
   const reread = async (c: CallView) => { await fetch(`/api/cohort/${slug}/call-files/${c.id}/read`, { method: 'POST', credentials: 'include' }); await load(); };
 
   return (
-    <div className="mb-6 rounded-xl border bg-card px-4 py-3" data-testid="call-files">
+    <div className="mb-4 rounded-xl border bg-card px-4 py-3" data-testid="call-files">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-[15px] font-semibold">{t('callFiles.title')}</h3>
@@ -618,7 +629,12 @@ export function CallFiles({ slug }: { slug: string }) {
               {c.files.map(f => <span key={f.id} className="inline-flex items-center gap-1"><FileText className="h-3 w-3" />{f.filename}</span>)}
               {c.status !== 'reading' && <button onClick={() => pick(c.id)} className="underline underline-offset-2 hover:text-foreground" data-testid="call-add-file">{t('callFiles.addFile')}</button>}
             </div>
-            {readable(c) && c.answered > 0 && <OutcomeView slug={slug} callId={c.id} stamp={`${c.revision}${c.readAt}`} onOpen={k => { setStartAt(k); setReview(c.id); }} onChanged={changed} />}
+            {readable(c) && c.answered > 0 && (
+              <details className="mt-2" data-testid="call-checks">
+                <summary className="cursor-pointer text-[12.5px] font-medium">{t('callFiles.checks')}</summary>
+                <OutcomeView slug={slug} callId={c.id} stamp={`${c.revision}${c.readAt}`} onOpen={k => { setStartAt(k); setReview(c.id); }} onChanged={changed} />
+              </details>
+            )}
             {c.missed.length > 0 && <p className="mt-1 text-[12px] text-amber-700 dark:text-amber-300">{t('callFiles.missed', { names: c.missed.join(' · ') })}</p>}
           </li>
         ))}

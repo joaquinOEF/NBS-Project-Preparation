@@ -14,7 +14,7 @@ test.describe('COUGAR #2 — workshops as collapsible rows', () => {
     const api = new TestApi(page.request);
     await api.createCoordinator({ email: `ws-${randomUUID()}@e2e.test`, password: 'ws-pass-12345', name: 'WS' });
 
-    await page.goto('/orchestrator');
+    await page.goto('/orchestrator?view=workshops');
 
     // All six workshops render as rows (single column).
     const toggle0 = page.getByTestId('workshop-toggle-0');

@@ -29,7 +29,7 @@ test.describe('COUGAR — close workshop', () => {
       })
     ).member;
 
-    await page.goto('/orchestrator');
+    await page.goto('/orchestrator?view=workshops');
 
     // Open W1 ("Mark as started") then W2 — the mistake being simulated.
     await page.getByTestId('button-open-workshop-0').click();

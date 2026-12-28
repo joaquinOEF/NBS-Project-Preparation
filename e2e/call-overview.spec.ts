@@ -60,6 +60,10 @@ test.describe('call overview — what stands out', () => {
     expect(o.projects[0].money.map(m => [m.how, m.amount])).toEqual([['stated', 500000], ['summed', 800000]]);
     expect(overview({ lang: 'en' }).findings[0].text).toBe('Associação Aurora asks for R$ 500,000 and has R$ 800,000 in the spreadsheet.');
   });
+  test('an open point about the land says what the organisation answered on the platform', () => {
+    const o = overview({ facts: { b: { hazards: [], said: [], plans: [], tenure: 'O terreno é nosso' } } });
+    expect(o.projects[1].points.map(p => p.text)).toContain('Os arquivos não dizem de quem é o terreno. Na plataforma, a organização respondeu: “O terreno é nosso”.');
+  });
   test('it needs no answer, and it never touches what is confirmed', () => {
     const o = overview();
     expect(o.asked).toEqual({ low: 1000000, high: 1000000 });

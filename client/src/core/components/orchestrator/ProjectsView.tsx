@@ -8,7 +8,7 @@
 // starting points — a line is a title and a set of organisations, which is
 // exactly what a project is made of.
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Archive, ArchiveRestore, ExternalLink, FileText, Link as LinkIcon, MessageCircle, Plus, Trash2, Users } from 'lucide-react';
 import type { CohortMember, CohortProject } from '@shared/cohort-schema';
@@ -16,6 +16,8 @@ import { Button } from '@/core/components/ui/button';
 import { Card, CardContent } from '@/core/components/ui/card';
 import { PreportfolioBoard } from './PreportfolioBoard';
 import { CallFiles } from './CallFiles';
+import { ApplicationOverviews } from './ApplicationOverviews';
+import { HowProjectsForm, PageSection } from './ProjectsPageParts';
 
 export function projectLinkUrl(p: { capabilityToken: string }): string {
   return `${window.location.origin}/cbo-profile?p=${p.capabilityToken}`;
@@ -23,8 +25,12 @@ export function projectLinkUrl(p: { capabilityToken: string }): string {
 
 
 export function ProjectsView({
-  projects, members, cohortId, cohortSlug, onCreate, onShare, onArchive, onDelete, onRefresh,
+  projects, members, cohortId, cohortSlug, onCreate, onShare, onArchive, onDelete, onRefresh, filesSlot, report,
 }: {
+  /** Where the coordination's other files are shown (the report owns their state and draws them here). */
+  filesSlot?: (el: HTMLElement | null) => void;
+  /** The network's report, the last part of the page. */
+  report?: ReactNode;
   projects: CohortProject[];
   members: CohortMember[];
   cohortId: string | null;
@@ -41,6 +47,7 @@ export function ProjectsView({
   const isPt = i18n.language?.startsWith('pt');
   const byId = new Map(members.map(m => [m.id, m]));
   const [showArchived, setShowArchived] = useState(false);
+  const [read, setRead] = useState({ applications: 0, projects: 0, files: 0 });
 
   const live = projects.filter(p => !p.archivedAt);
   const archived = projects.filter(p => !!p.archivedAt);
@@ -48,12 +55,19 @@ export function ProjectsView({
 
   return (
     <div data-testid="projects-view">
-      {/* One board per network: an admin's page starts on the default one, and its
-          late reply must never land on the board of the network they opened. */}
+      <h2 className="text-[22px] font-semibold tracking-tight">{t('projectsPage.title')}</h2>
+      <p className="mb-5 max-w-[70ch] text-[14px] text-muted-foreground">{t('projectsPage.lede')}</p>
+      {cohortSlug && <ApplicationOverviews key={cohortSlug} slug={cohortSlug} onCount={setRead} />}
+      <HowProjectsForm organisations={members.length} files={read.files} read={read.projects} created={live.length} />
+      {/* Projects read from an application's files (docs/call-files.md). Keyed by network,
+          like the board below: an admin's page starts on the default one, and its late
+          reply must never land on the network they opened. */}
+      <PageSection id="gather" title={t('projectsPage.gather')} hint={t('projectsPage.gatherHint')}>
+        {cohortSlug && <CallFiles key={cohortSlug} slug={cohortSlug} />}
+        <div ref={filesSlot} />
+      </PageSection>
+      <PageSection id="form" title={t('projectsPage.form')} hint={t('projectsPage.formHint')}>
       {cohortSlug && <PreportfolioBoard key={cohortSlug} cohortSlug={cohortSlug} onConfirmed={onRefresh} />}
-      {/* The second input of the portfolio: projects read from a funding call's files (docs/call-files.md).
-          Keyed by network for the same reason as the board above. */}
-      {cohortSlug && <CallFiles key={cohortSlug} slug={cohortSlug} />}
       {/* Below the board: the projects it CREATED (and any made by hand). The
           board is where projects are formed — the suggestion, the synergy
           report's lines and the hand moves all live there now. */}
@@ -212,7 +226,8 @@ export function ProjectsView({
           })}
         </div>
       )}
-
+      </PageSection>
+      {report && <PageSection id="use" title={t('projectsPage.use')} hint={t('projectsPage.useHint')}>{report}</PageSection>}
     </div>
   );
 }

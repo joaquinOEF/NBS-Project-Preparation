@@ -230,11 +230,9 @@ export function NetworkFiles({ slug, isPt, onSelection }: { slug: string; isPt: 
   const toggle = (id: string) => setOff(p => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   return (
-    <div className="mt-4 border-t border-foreground/10 pt-3" data-testid="network-files">
+    <div className="rounded-xl border bg-card px-4 py-3" data-testid="network-files">
       <div className="mb-1.5 flex items-center justify-between gap-3">
-        <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-          {isPt ? 'Arquivos da coordenação para o relatório' : "The coordination's files for the report"}
-        </div>
+        <h3 className="text-[15px] font-semibold">{isPt ? 'Outros arquivos sobre a rede' : 'Other files about the network'}</h3>
         <input ref={input} type="file" className="hidden" data-testid="network-file-input"
           accept=".xlsx,.csv,.tsv,.pdf,.docx,.pptx,.txt,.md" onChange={e => void add(e.target.files?.[0])} />
         <button onClick={() => input.current?.click()} disabled={uploading} data-testid="network-file-add"

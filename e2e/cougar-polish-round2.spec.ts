@@ -16,7 +16,7 @@ test.describe('COUGAR polish round 2', () => {
     const mine = await (await page.request.get('/api/cohort/mine')).json();
     const member = (await new TestApi(request).inviteMember(mine.cohort.id, { orgName: 'Org Polish', withSession: true })).member;
 
-    await page.goto('/orchestrator');
+    await page.goto('/orchestrator?view=workshops');
 
     // ── Cohort language: click PT → obvious active + persisted ──
     const pt = page.getByTestId('button-cohort-lang-pt');
@@ -38,6 +38,7 @@ test.describe('COUGAR polish round 2', () => {
     await page.screenshot({ path: 'test-results/polish-minimized.png' });
 
     // ── Invite greeting has no emoji (and no replacement char) ──
+    await page.getByTestId('view-orgs').click();
     const card = page.getByTestId(`card-orchestrator-project-${member.id}`);
     await card.click({ position: { x: 24, y: 24 } }); // the card itself, not a pill on it
     const waLink = page.locator('a[href*="wa.me"]').first();
