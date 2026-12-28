@@ -17,7 +17,7 @@ import { Card, CardContent } from '@/core/components/ui/card';
 import { PreportfolioBoard } from './PreportfolioBoard';
 import { CallFiles } from './CallFiles';
 import { ApplicationOverviews } from './ApplicationOverviews';
-import { HowProjectsForm, PageSection } from './ProjectsPageParts';
+import { DownloadEverything, HowProjectsForm, PageSection } from './ProjectsPageParts';
 
 export function projectLinkUrl(p: { capabilityToken: string }): string {
   return `${window.location.origin}/cbo-profile?p=${p.capabilityToken}`;
@@ -227,7 +227,7 @@ export function ProjectsView({
         </div>
       )}
       </PageSection>
-      {report && <PageSection id="use" title={t('projectsPage.use')} hint={t('projectsPage.useHint')}>{report}</PageSection>}
+      {report && <PageSection id="use" title={t('projectsPage.use')} hint={t('projectsPage.useHint')}>{cohortSlug && <DownloadEverything slug={cohortSlug} />}{report}</PageSection>}
     </div>
   );
 }

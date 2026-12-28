@@ -313,6 +313,19 @@ test.describe("a call's files — from upload to what the answers add up to", ()
     expect(one).toContain('Quintal que Bebe a Chuva'); expect(one).not.toContain('Telhado vivo');
     expect((await page.request.get(`${base}/${callId}/overview/print?project=nada`)).status()).toBe(404);
 
+    // The whole page as one folder: what was read, the original as it was added, no contact details.
+    const zipUrl = `/api/cohort/${cohort.coordinatorSlug}/projects.zip`;
+    const JSZip = (await import('jszip')).default; const got = await page.request.get(`${zipUrl}?lang=pt`);
+    expect(got.headers()['content-type']).toContain('application/zip');
+    const zip = await JSZip.loadAsync(await got.body());
+    for (const f of ['LEIA-PRIMEIRO.html', 'projetos.xlsx', 'para-ia.md', 'organizacoes/Associacao Aurora.html', 'candidaturas/Fundo Visao/o-que-foi-lido.html']) expect(Object.keys(zip.files), f).toContain(f);
+    const md = await zip.file('para-ia.md')!.async('string');
+    expect(md).toContain('Quintal que Bebe a Chuva'); expect(md).toContain('pedidos, não aprovados');
+    const original = zip.file('candidaturas/Fundo Visao/originais/candidatura.txt');
+    if (original) expect(await original.async('string')).toBe(text);
+    else expect(await zip.file('LEIA-PRIMEIRO.html')!.async('string')).toContain('candidatura.txt');
+    expect(Object.keys((await JSZip.loadAsync(await (await page.request.get(`${zipUrl}?lang=en`)).body())).files)).toContain('START-HERE.html');
+
     // The page: the application first, nothing to answer, each project one click away.
     await page.goto('/orchestrator?view=projects');
     await expect(page.getByTestId('app-lead')).toContainText('3 projetos, R$ 1.600.000 pedidos ao todo. A candidatura prevê 9.', { timeout: 20_000 });
@@ -335,6 +348,7 @@ test.describe("a call's files — from upload to what the answers add up to", ()
     await expect(page.getByTestId('projects-use-toggle')).toHaveAttribute('aria-expanded', 'true');
     // The other files of the network sit with the applications.
     await expect(page.getByTestId('projects-gather').getByTestId('network-files')).toBeVisible();
+    await expect(page.getByTestId('projects-zip')).toHaveAttribute('href', new RegExp(zipUrl));
     // A second application brings the comparison, without a reload.
     await page.getByTestId('call-add').click();
     await page.getByTestId('call-label').fill('Fundo Dois');
@@ -342,8 +356,9 @@ test.describe("a call's files — from upload to what the answers add up to", ()
     await expect(page.getByTestId('app-compare')).toContainText('Fundo Dois', { timeout: 30_000 });
     await expect(page.getByTestId('app-overview')).toHaveCount(2);
 
-    // Nobody without this network's account gets any of the three.
+    // Nobody without this network's account gets any of it.
     const other = await browser.newContext();
+    expect((await other.request.get(zipUrl)).ok()).toBe(false);
     for (const path of ['overview', 'overview.xlsx', 'overview/print']) expect((await other.request.get(`${base}/${callId}/${path}`)).ok(), path).toBe(false);
     await other.close();
   });

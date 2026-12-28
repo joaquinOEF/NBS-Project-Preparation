@@ -14,12 +14,16 @@ const months = (p: OverviewProject) => Array.from(new Set((p.details ?? []).filt
 /** A cell a spreadsheet program would run as a formula is text here: these words come from files. */
 const cell = (v: string | number | null | undefined) => typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? `'${v}` : v ?? '';
 
-export async function buildOverviewWorkbook(overviews: CallOverview[], lang: Lang): Promise<Buffer> {
+type Cell = string | number | null | undefined;
+export interface ExtraSheet { name: string; header: string[]; rows: Cell[][]; widths: number[]; money?: number[] }
+
+/** `extra` goes after the applications' sheets, or stands alone when there is no application. */
+export async function buildOverviewWorkbook(overviews: CallOverview[], lang: Lang, extra: ExtraSheet[] = []): Promise<Buffer> {
   const mod: any = await import('exceljs');
   const ExcelJS = mod.Workbook ? mod : mod.default;
   const wb = new ExcelJS.Workbook();
   const say = (pt: string, en: string) => (lang === 'en' ? en : pt);
-  const sheet = (name: string, header: string[], rows: Array<Array<string | number | null | undefined>>, widths: number[], money: number[] = []) => {
+  const sheet = (name: string, header: string[], rows: Cell[][], widths: number[], money: number[] = []) => {
     const ws = wb.addWorksheet(name);
     ws.addRow(header);
     ws.getRow(1).font = { bold: true };
@@ -32,6 +36,7 @@ export async function buildOverviewWorkbook(overviews: CallOverview[], lang: Lan
   const from = (s: Source | null | undefined) => [s?.filename ?? '', s?.quote ?? ''];
   const each = <T,>(f: (o: CallOverview, p: OverviewProject) => T[]) => overviews.flatMap(o => o.projects.flatMap(p => f(o, p)));
 
+  if (overviews.length) {
   sheet(say('Projetos', 'Projects'), [
     say('Projeto', 'Project'), say('Organização', 'Organisation'), say('Candidatura', 'Application'), say('Lugar', 'Place'), say('Pedido, menor (R$)', 'Requested, lowest (R$)'), say('Pedido, maior (R$)', 'Requested, highest (R$)'),
     say('Meses', 'Months'), say('Pessoas', 'People'), say('O que vai entregar', 'What it will deliver'), say('Documento do terreno nos arquivos', 'Land document in the files'), say('O que faz', 'What it does'),
@@ -64,6 +69,8 @@ export async function buildOverviewWorkbook(overviews: CallOverview[], lang: Lan
       ...o.others.map(x => [o.label, say('Na plataforma, fora desta candidatura', 'On the platform, not in this application'), [x.orgName, x.bairro, x.solution, x.budget ? amountRange(x.budget, lang) : null].filter(Boolean).join(' · '), '', '']),
       [o.label, say('Leitura', 'Reading'), say(`Valores pedidos, não aprovados. Lido em ${o.readAt.slice(0, 10)} dos arquivos: ${o.files.join(', ')}.`, `Amounts are requested, not approved. Read on ${o.readAt.slice(0, 10)} from: ${o.files.join(', ')}.`), '', ''],
     ]), [20, 34, 90, 40, 70]);
+  }
+  for (const x of extra) sheet(x.name, x.header, x.rows, x.widths, x.money);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 

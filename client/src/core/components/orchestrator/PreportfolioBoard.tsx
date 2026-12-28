@@ -293,7 +293,7 @@ export function PreportfolioBoard({ cohortSlug, onConfirmed }: { cohortSlug: str
             {t('orchestrator.preportfolio.readyCount', { defaultValue: '{{n}} organizações com proposta inicial prontas para agrupar.', n: board.readyCount })}
           </p>
         </div>
-        {options}
+        <details><summary className="cursor-pointer text-[12.5px] text-muted-foreground hover:text-foreground" data-testid="preportfolio-options">{t('projectsPage.moreOptions')}</summary><div className="mt-2">{options}</div></details>
         <button type="button" onClick={generate} disabled={!board.readyCount || !!board.generation?.running}
           className="inline-flex items-center gap-1.5 rounded-md bg-emerald-700 px-3 py-1.5 text-[13px] font-semibold text-white disabled:opacity-40" data-testid="preportfolio-generate">
           <Sparkles className="h-3.5 w-3.5" />{t('orchestrator.preportfolio.generate', { defaultValue: 'Gerar pré-portfólio' })}
@@ -396,8 +396,11 @@ export function PreportfolioBoard({ cohortSlug, onConfirmed }: { cohortSlug: str
                       </button>
                     )}
                     <p>{n.why}</p>
+                    {n.synergies.length + n.cautions.length > 0 && <details data-testid={`preportfolio-more-${gi}`}>
+                    <summary className="cursor-pointer text-muted-foreground hover:text-foreground">{t('projectsPage.groupMore', { synergies: n.synergies.length, cautions: n.cautions.length })}</summary>
                     {n.synergies.length > 0 && <ul className="list-disc pl-4">{n.synergies.map((x, i) => <li key={i}>{x}</li>)}</ul>}
                     {n.cautions.length > 0 && <ul className="list-disc pl-4 text-amber-800 dark:text-amber-300">{n.cautions.map((x, i) => <li key={i}>{x}</li>)}</ul>}
+                    </details>}
                   </div>
                 );
               })()}

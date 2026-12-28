@@ -528,8 +528,9 @@ function SynergyPanel({ cohortId, coordinatorSlug = null, excluded = 0, filesSlo
 
             {/* What the next report should focus on. The buttons choose what
                 prints; the platform's whole record is read either way. */}
-            <div className="mt-4 border-t border-foreground/10 pt-3" data-testid="synergy-focus">
-              <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <details className="mt-4 border-t border-foreground/10 pt-3" data-testid="synergy-focus">
+              <summary className="cursor-pointer text-[12.5px] text-muted-foreground hover:text-foreground" data-testid="synergy-options">{t('projectsPage.moreOptions')}</summary>
+              <div className="mb-1.5 mt-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                 {isPt ? 'Foco do próximo relatório' : 'Focus of the next report'}
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -561,7 +562,7 @@ function SynergyPanel({ cohortId, coordinatorSlug = null, excluded = 0, filesSlo
                 placeholder={isPt ? 'Algo mais? Uma frase, opcional (sai impressa no relatório)' : 'Anything else? One optional sentence (printed on the report)'}
                 className="mt-2 h-8 w-full max-w-[62ch] rounded-md border border-input bg-background px-2.5 text-[12.5px]"
               />
-            </div>
+            </details>
 
             {/* The newest is the "Abrir relatório" button; this lists the ones before it. */}
             {history.length > 1 && (

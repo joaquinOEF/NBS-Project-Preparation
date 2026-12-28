@@ -72,6 +72,7 @@ import { cohortCallFiles, type CallAnswer } from '@shared/cohort-schema';
 import { synergyRequestFrom, settleRequest, SYNERGY_FOCUS, ALL_FOCUS } from '@shared/synergy-focus';
 import { buildCrossWorkbook } from '../services/synergyCrossXlsx';
 import { callOverview, type CallOverview, type OverviewInput } from '@shared/call-overview';
+import { buildProjectsZip } from '../services/projectsPackage';
 import { buildOverviewWorkbook, renderOverviewHtml } from '../services/callOverviewFiles';
 import { hazardAtPin } from '../services/sgbPointHazard';
 import { orgHealth, VERDICT_ORDER } from '@shared/cohort-doctor';
@@ -1103,8 +1104,7 @@ export function registerCohortRoutes(app: Express): void {
   }));
 
   /** The pre-portfolio, printed: the board's saved arrangement (or the suggestion), one page per project. */
-  app.get('/api/cohort/:coordinatorSlug/preportfolio/print', wrap(async (req, res) => {
-    const cohort = (req as any).cohort as typeof cohorts.$inferSelect;
+  const suggestedProjects = async (cohort: typeof cohorts.$inferSelect) => {
     const prenotes = new Map<string, ReturnType<typeof buildPrenote>>();
     const orgs = await portfolioOrgsOf(cohort.id, 'pt', prenotes);
     const saved = (cohort.settings as CohortSettings | null)?.preportfolio;
@@ -1117,8 +1117,16 @@ export function registerCohortRoutes(app: Express): void {
       const n = narrativeFor(settings, g.memberIds);
       return { ...g, narrative: n && !n.empty ? n : null };
     });
+    return { orgs, prenotes, groups: withText };
+  };
+  const suggestedHtml = async (cohort: typeof cohorts.$inferSelect, s: Awaited<ReturnType<typeof suggestedProjects>>) =>
+    renderPreportfolioHtml({ cohortName: (cohort as any).name ?? 'Rede', ...s, callsLeftOut: (await boardData(cohort.id, 'pt')).calls.leftOut });
+
+  app.get('/api/cohort/:coordinatorSlug/preportfolio/print', wrap(async (req, res) => {
+    const cohort = (req as any).cohort as typeof cohorts.$inferSelect;
+    const html = await suggestedHtml(cohort, await suggestedProjects(cohort));
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.send(renderPreportfolioHtml({ cohortName: (cohort as any).name ?? 'Rede', groups: withText, orgs, prenotes, callsLeftOut: (await boardData(cohort.id, 'pt')).calls.leftOut }));
+    res.send(html);
   }));
 
   /**
@@ -1374,23 +1382,28 @@ export function registerCohortRoutes(app: Express): void {
     });
   }));
 
-  /** The same report as a printable document, for the in-person meeting. */
-  app.get('/api/cohort/:cohortId/synergies/print', ownCohort, wrap(async (req, res) => {
-    // `?id=` opens an earlier run — always one of THIS cohort's.
-    const wanted = typeof req.query.id === 'string' && req.query.id ? req.query.id : null;
+  /** The latest report (or one earlier run, always of THIS cohort) as a page. Null when there is none. */
+  const synergyPage = async (req: Request, cohortId: string, wanted: string | null): Promise<{ html: string; at: Date | null } | null> => {
     const [row] = await db
       .select()
       .from(synergyReports)
-      .where(and(eq(synergyReports.cohortId, req.params.cohortId), eq(synergyReports.status, 'done'), ...(wanted ? [eq(synergyReports.id, wanted)] : [])))
+      .where(and(eq(synergyReports.cohortId, cohortId), eq(synergyReports.status, 'done'), ...(wanted ? [eq(synergyReports.id, wanted)] : [])))
       .orderBy(desc(synergyReports.startedAt))
       .limit(1);
-    if (!row?.payload) return res.status(404).send('Nenhum relatório gerado ainda.');
-    const [cohort] = await db.select().from(cohorts).where(eq(cohorts.id, req.params.cohortId)).limit(1);
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    if (!row?.payload) return null;
+    const [cohort] = await db.select().from(cohorts).where(eq(cohorts.id, cohortId)).limit(1);
     // The assessment is read NOW, from the live records — not stored in the
     // report, which stays the snapshot it was.
-    const assessOrgs = seesAssessment(req) ? await assessedOrgsOf(req.params.cohortId, 'pt').catch(err => { console.error('[assessment] not added to the report:', err?.message || err); return null; }) : null;
-    res.send(renderSynergyHtml(row.payload as any, cohort?.name ?? 'a Rede', assessOrgs && withRecords(assessOrgs, (cohort?.settings as CohortSettings | null)?.projectRecords)));
+    const assessOrgs = seesAssessment(req) ? await assessedOrgsOf(cohortId, 'pt').catch(err => { console.error('[assessment] not added to the report:', err?.message || err); return null; }) : null;
+    return { at: row.finishedAt ?? null, html: renderSynergyHtml(row.payload as any, cohort?.name ?? 'a Rede', assessOrgs && withRecords(assessOrgs, (cohort?.settings as CohortSettings | null)?.projectRecords)) };
+  };
+
+  /** The same report as a printable document, for the in-person meeting. `?id=` opens an earlier run. */
+  app.get('/api/cohort/:cohortId/synergies/print', ownCohort, wrap(async (req, res) => {
+    const page = await synergyPage(req, req.params.cohortId, typeof req.query.id === 'string' && req.query.id ? req.query.id : null);
+    if (!page) return res.status(404).send('Nenhum relatório gerado ainda.');
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.send(page.html);
   }));
 
   /**
@@ -2613,6 +2626,43 @@ export function registerCohortRoutes(app: Express): void {
     }
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.send(renderOrgProfilesHtml(profiles, opts.length ? opts : [{ cohortName: cohort?.name ?? null, photoUrl: () => '' }], lang));
+  }));
+
+  /** The Projects page as one zip: applications, suggested projects, report, profiles (server/services/projectsPackage.ts). */
+  app.get('/api/cohort/:coordinatorSlug/projects.zip', wrap(async (req, res) => {
+    const cohort = (req as any).cohort as typeof cohorts.$inferSelect, lang = langOf(req);
+    const [board, suggested, report, calls, allMembers] = await Promise.all([
+      boardData(cohort.id, lang), suggestedProjects(cohort), synergyPage(req, cohort.id, null),
+      db.select().from(cohortCallFiles).where(eq(cohortCallFiles.cohortId, cohort.id)),
+      db.select().from(cohortMembers).where(eq(cohortMembers.cohortId, cohort.id)),
+    ]);
+    const members = splitLeftNetwork(cohort, allMembers).members.filter(m => !m.excludeFromPortfolio).sort((a, b) => (a.orgName ?? '').localeCompare(b.orgName ?? '', 'pt-BR'));
+    const applications = await Promise.all(calls.filter(c => c.reading).map(async c => ({
+      overview: await overviewOf(cohort, c, lang),
+      originals: await Promise.all((await listDocumentsForScope({ orgId: callScope(c.id) })).map(async d => ({ filename: d.filename, bytes: d.storageKey ? await getObject(d.storageKey).catch(() => null) : null }))),
+    })));
+    const zip = await buildProjectsZip({
+      network: cohort.name ?? 'Rede', lang, at: new Date(), applications,
+      suggestedHtml: suggested.groups.length ? await suggestedHtml(cohort, suggested) : null,
+      reportHtml: report?.html ?? null, reportAt: report?.at ? new Date(report.at).toISOString().slice(0, 10) : null,
+      groups: suggested.groups.map(g => {
+        const card = projectCard(g.memberIds, board.orgs, lang);
+        return { title: g.title || g.narrative?.title || card.orgNames.join(' + '), organisations: card.orgNames, solutions: card.solutions, budget: card.budget, unpriced: card.unpriced, horizon: card.horizonLabel,
+          why: g.narrative?.why ?? card.reason, synergies: g.narrative?.synergies ?? [], cautions: g.narrative?.cautions ?? [], story: ('story' in g ? g.story as string | undefined : '') ?? '' };
+      }),
+      organisations: await Promise.all(members.map(async m => {
+        const org = board.orgs.find(o => o.memberId === m.id), pre = board.prenotes.get(m.id);
+        const profile = await profileOf(m, lang);
+        return { name: m.orgName ?? '', bairro: org?.bairro || m.neighborhood || '', solution: org?.solutionLabel ?? '', budget: org?.budget ?? null,
+          facts: pre ? prenoteFacts(m.orgName ?? '', pre, board.notes.get(m.id) ?? []) : '',
+          // Photographs live behind the coordinator's login: a page in a folder cannot show them.
+          profileHtml: renderOrgProfilesHtml([{ ...profile, photos: [] }], [{ cohortName: cohort.name ?? null, photoUrl: () => '' }], lang) };
+      })),
+    });
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename="${lang === 'en' ? 'projects' : 'projetos'}-${new Date().toISOString().slice(0, 10)}.zip"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(zip);
   }));
 
   // ═══ PUBLICATION DATA — the Rede's package, built live (server/services/publicationPackage.ts) ═══
