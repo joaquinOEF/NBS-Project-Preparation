@@ -27,7 +27,7 @@ import { withBudget } from './passBudget';
 import type { Prenote } from '@shared/e4-prenote';
 import type { ProjectCard } from '@shared/preportfolio';
 
-export const NARRATIVE_MODEL = process.env.PREPORTFOLIO_MODEL || 'claude-opus-5-5';
+export const NARRATIVE_MODEL = process.env.PREPORTFOLIO_MODEL || 'claude-opus-5-6';
 
 export interface ProjectNarrative {
   title: string;
@@ -153,7 +153,7 @@ export async function buildProjectNarrative(
         { role: 'system', content: SYSTEM },
         { role: 'user', content: `FATOS:\n${facts}` },
       ],
-      config: { model: NARRATIVE_MODEL, maxCompletionTokens: 8000 }, // room for Opus to think before the tool (see conceptNoteAuthor)
+      config: { model: NARRATIVE_MODEL, reasoningEffort: 'medium', maxCompletionTokens: 12_000 }, // room for Opus to think before the tool (see conceptNoteAuthor)
     }, Schema, 'pagina_do_projeto'));
     if (!raw) return null;
     const { kept, dropped } = guardNarrative({ ...raw, synergies: raw.synergies ?? [], cautions: raw.cautions ?? [] }, facts);

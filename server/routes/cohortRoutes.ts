@@ -1555,8 +1555,9 @@ export function registerCohortRoutes(app: Express): void {
     // The projects of funding applications the coordination confirmed (shared/call-context.ts). Only organisations in
     // this report; the rest of what the files hold is named in it as left out.
     try {
-      const { calls } = await boardData(req.params.cohortId, 'pt');
+      const { calls, platform } = await boardData(req.params.cohortId, 'pt');
       const inReport = new Set(members.map(m => m.id));
+      extras = { ...extras, estimates: platform.filter(p => p.solutionLabel && inReport.has(p.memberId)).map(p => ({ memberId: p.memberId, solution: p.solutionLabel!, range: p.budget && p.budget.high > 0 ? p.budget : null })) };
       if (calls.notes.length || calls.leftOut.length) extras = { ...extras, calls: { ...calls, notes: calls.notes.filter(n => inReport.has(n.memberId)) } };
     } catch (err: any) {
       console.error(`[synergy] ${req.params.cohortId}: the calls' projects could not be read — report runs without them:`, err?.message || err);

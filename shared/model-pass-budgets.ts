@@ -81,14 +81,14 @@ export const PASS_BUDGETS: PassBudget[] = [
   {
     id: 'projectNarrative',
     env: 'PREPORTFOLIO_NARRATIVE_TIMEOUT_MS',
-    capMs: 75_000,
-    measuredMs: 23_080,
-    measuredOn: '2026-10-15',
+    capMs: 125_000,
+    measuredMs: 41_000,
+    measuredOn: '2026-12-28',
     how:
       'Five live runs on claude-opus-5-5 (tool offered, not forced — the model refuses a forced one), a three-organisation Floresta project, ' +
       'full pre-notes as facts (~6 k characters): 14.8, 16.4, 16.6, 16.8 and 16.9 s; again on 15 Oct with the pre-note reading the whole record ' +
       '(organisation, visit reading, notes, cohort counts, funding paths): 17.2, 18.3 and 18.6 s; with the map lines on each pre-note (same EBAP, same sub-basin, the Centro+4D works nearby): 17.2, 18.7, 21.0, 21.4 and 23.1 s. ' +
-      'scripts/project-narrative-live.ts repeats it.',
+      'scripts/project-narrative-live.ts repeats it. 28 Dec 2026, a five-organisation project (27 k tokens), three runs each: 9 s on claude-opus-5-6, 27–41 s on claude-opus-5-5; the default moved to 5.6. The cap stays above 3× the slower.',
     costsWhenItFires: 'the project page shows only the arithmetic reason ("mesmo bairro, o mesmo problema") — no title, no synergies, no cautions',
     blocking: false,
   },
@@ -185,8 +185,8 @@ export const PASS_BUDGETS: PassBudget[] = [
     id: 'synergyReport',
     env: 'CBO_SYNERGY_TIMEOUT_MS',
     capMs: 360_000,
-    measuredMs: 118_000,
-    measuredOn: '2026-11-19',
+    measuredMs: 119_000,
+    measuredOn: '2026-12-28',
     how:
       'npx tsx scripts/w3-synergy-live.ts over all eight simulated organisations: 49.0 s, then 55.2 s, then 71.3 and 72.3 s once the ' +
       'pass was actually reading the photo observations and the published timings AND writing tensions and sequencing. ⚠️ The 55.2 s ' +
@@ -197,7 +197,8 @@ export const PASS_BUDGETS: PassBudget[] = [
       'and a context file, ~57 s focused with a sentence, then ~64, ~77 and ~81 s on three more full runs with the table. The spread is ' +
       'the model\'s, not the second input\'s (the no-file run sits inside it); the slowest is recorded and the cap moved 240 → 270 s ' +
       'because 3× 81 no longer fitted. Same day, the real ten-organisation network (records read from production, documents by name ' +
-      'only, so the production prompt is larger still): 101, 102 and 118 s. Cap 270 → 360 s. ⚠️ Measure on production after the first run there.',
+      'only, so the production prompt is larger still): 101, 102 and 118 s. Cap 270 → 360 s. ⚠️ Measure on production after the first run there. '
+      + '28 Dec 2026, on claude-opus-5-6 with more of each file and the estimates in the prompt (53 k tokens): 61.8 s through the product; the same day, the prompt before the change took 47–57 s on it and 119 s on claude-sonnet-4-6. The older, slower figure is kept as the bound.',
     costsWhenItFires:
       'the coordinator gets the deterministic groupings with no narrative — the reading that says what to DO about them is missing',
     blocking: false,

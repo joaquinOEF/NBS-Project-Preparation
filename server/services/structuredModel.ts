@@ -61,6 +61,15 @@ const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages';
 /** Models that refused a forced tool call in this process. */
 const UNFORCEABLE = new Set<string>();
 
+/**
+ * Opus and Sonnet 5.5 / 5.6: always think, refuse a forced tool call, take
+ * `effort`, and may decline a request (stop_reason "refusal"). Known here, so
+ * the first call of a process does not pay for a 400. Any other model keeps
+ * the behaviour it was measured with.
+ */
+export const thinksAlways = (model: string) => /^claude-(opus|sonnet)-5-[56]\b/.test(model);
+const EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
+
 /** OpenAI content parts → Anthropic's shape. */
 function toAnthropicContent(content: string | ContentPart[]): unknown {
   if (typeof content === 'string') return content;
@@ -114,16 +123,20 @@ export async function createStructured<T>(
   const model = params.config?.model?.startsWith('claude') ? params.config.model : ANTHROPIC_MODEL;
   // Learned once per process: after the first refusal, a model is asked the
   // way it accepts, instead of paying a 400 round trip on every call.
-  let forced = !UNFORCEABLE.has(model);
+  let forced = !thinksAlways(model) && !UNFORCEABLE.has(model);
+  const effort = params.config?.reasoningEffort;
   const post = () => fetch(ANTHROPIC_URL, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
       'x-api-key': process.env.ANTHROPIC_API_KEY!,
       'anthropic-version': '2023-06-01',
+      // A declined request is answered by the model the provider names for it, instead of losing the pass.
+      ...(thinksAlways(model) ? { 'anthropic-beta': 'server-side-fallback-2026-07-01' } : {}),
     },
     body: JSON.stringify({
-      model: params.config?.model?.startsWith('claude') ? params.config.model : ANTHROPIC_MODEL,
+      model,
+      ...(thinksAlways(model) ? { fallbacks: 'default', ...(effort && EFFORTS.has(effort) ? { output_config: { effort } } : {}) } : {}),
       max_tokens: params.config?.maxCompletionTokens ?? 4096,
       ...(system || !forced ? { system: [system, forced ? '' : `Responda SEMPRE chamando a ferramenta \`${schemaName}\` — nunca em texto livre.`].filter(Boolean).join('\n\n') } : {}),
       messages,
@@ -164,6 +177,7 @@ export async function createStructured<T>(
   if (json.stop_reason === 'max_tokens') {
     console.warn(`[structured] ${schemaName}: stopped at max_tokens (${params.config?.maxCompletionTokens ?? 4096}) — the reply is incomplete`);
   }
+  if (json.stop_reason === 'refusal' || json.stop_reason === 'schema_enforcement_failed') throw new Error(`anthropic gave no answer: ${json.stop_reason}`);
   const block = (json.content ?? []).find((c: any) => c.type === 'tool_use');
   if (!block) throw new Error('anthropic returned no tool_use block');
   return schema.parse(reviveStringified(block.input));
