@@ -300,12 +300,20 @@ function decodeXmlEntities(s: string): string {
     .replace(/&amp;/g, "&");
 }
 
+/**
+ * A picture inside a Word file comes out as its bytes in base64: tens of
+ * thousands of characters nobody can read, sent to the model on every call and
+ * counted against each file's room. What a picture shows is described elsewhere.
+ */
+export const dropInlineImages = (text: string): string => text.replace(/!\[[^\]]*\]\(data:[^)]*\)/g, "");
+
 async function extractDocx(buf: Buffer): Promise<string> {
   const mammoth: any = await import("mammoth");
   // Prefer markdown (keeps headings/lists); fall back to raw text.
   try {
     const r = await mammoth.convertToMarkdown({ buffer: buf });
-    if (r?.value?.trim()) return r.value;
+    const text = dropInlineImages(r?.value ?? "");
+    if (text.trim()) return text;
   } catch { /* fall through */ }
   const r = await mammoth.extractRawText({ buffer: buf });
   return r.value;
