@@ -13,7 +13,7 @@
 // ============================================================================
 
 import {
-  amountsIn, contradictionsOf, isNatureBased, isGenericLine, lineUpKnown, outcomeOf, projectsOf, reviewScreen, solutionName, squash,
+  amountsIn, brl, contradictionsOf, isNatureBased, isGenericLine, lineUpKnown, outcomeOf, projectsOf, reviewScreen, solutionName, squash,
   type Aliases, type Answers, type CallDetail, type CallFileText, type CallItem, type CallProject, type CallReading, type Lang, type Pending,
   type PlatformProposal, type Reply, type RowState, type Source, type Words, COBENEFIT_PT, type Cobenefit,
 } from './call-projects';
@@ -76,7 +76,6 @@ export interface CallOverview {
   detailed: boolean;
 }
 
-const brl = (n: number, lang: Lang) => `R$ ${Math.round(n).toLocaleString(lang === 'en' ? 'en-US' : 'pt-BR')}`;
 const COBENEFIT_EN: Record<Cobenefit, string> = { 'empregos-verdes': 'green jobs', 'educacao-climatica': 'climate education', renda: 'income', alimentacao: 'food', residuos: 'waste and recycling', agua: 'water' };
 
 /** "inundação alta" — the class at the marked place, never a score of ours. */
@@ -187,6 +186,8 @@ export function callOverview(i: OverviewInput): CallOverview {
     const land = p.land ? { ...p.land, documented: landOf(`${p.land.value} ${p.land.source.quote}`)?.documented ?? false } : null;
     const months = Array.from(new Set((p.details ?? []).filter(d => d.kind === 'prazo').map(d => d.number)));
     const points: OverviewProject['points'] = [];
+    // The amounts each point sets against each other, as numbers: a sentence writes them in the reader's language.
+    const against: number[][] = contradictionsOf(p).map(c => c.values.map(v => v.amount));
     for (const c of contradictionsOf(p)) points.push({ text: `${c.what === 'total' ? say('O total aparece com valores diferentes', 'The total is written with different amounts') : say(`“${c.what}” aparece com valores diferentes`, `“${c.what}” is written with different amounts`)}: ${list(c.values.map(v => brl(v.amount, lang)), lang)}.`, source: c.values[1].source });
     for (const m of money[n].filter(x => x.how === 'summed')) {
       const other = money[n].filter(x => x.how === 'stated');
@@ -204,7 +205,8 @@ export function callOverview(i: OverviewInput): CallOverview {
       if (land?.documented === false && /terreno|im[óo]vel|cess[ãa]o|autoriza/i.test(a.point)) continue;
       // The same two amounts, already set against each other above.
       const said = amountsIn(a.point).filter(x => x >= 100);
-      if (said.length > 1 && points.some(q => said.every(x => amountsIn(q.text).includes(x)))) continue;
+      if (said.length > 1 && against.some(q => said.every(x => q.includes(x)))) continue;
+      against.push(said);
       points.push({ text: a.point, source: a.source });
     }
     const replied = new Set((r?.org.replies ?? []).filter(q => q.projectKey === p.key).map(q => squash(q.point)));

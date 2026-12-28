@@ -116,7 +116,7 @@ export function relevanceFor(solutionId: string | null | undefined): CensusRelev
 const round = (v: number) => (v >= 1000 ? Math.round(v / 100) * 100 : Math.round(v / 10) * 10);
 const fmt = (v: number, lang: Lang) => round(v).toLocaleString(lang === 'pt' ? 'pt-BR' : 'en-GB');
 const pct = (v: number) => `${Math.round(v * 100)}%`;
-const brl = (v: number) => `R$ ${Math.round(v).toLocaleString('pt-BR')}`;
+const brl = (v: number, lang: Lang) => `R$ ${Math.round(v).toLocaleString(lang === 'pt' ? 'pt-BR' : 'en-GB')}`;
 
 /** Title-case a CNES/INEP name ("UNIDADE DE SAUDE MORRO DA CRUZ" → "Unidade de Saúde Morro da Cruz"). */
 export function niceName(name: string): string {
@@ -140,7 +140,7 @@ export function censusPeopleLine(c: CensusAround | null | undefined, opts: { lan
     ? `Cerca de ${fmt(c.people, 'pt')} pessoas moram num raio de 300 m do lugar${ages.length ? `, ${ages.join(' e ')}` : ''}`
     : `About ${fmt(c.people, 'en')} people live within 300 m of the site${ages.length ? `, ${ages.join(' and ')}` : ''}`;
   if (opts.withRace && c.blackOrBrown !== null) text += pt ? `; ${pct(c.blackOrBrown / c.people)} são pretas ou pardas` : `; ${pct(c.blackOrBrown / c.people)} are Black or brown (pretas ou pardas)`;
-  if (c.incomeMedian !== null) text += pt ? `. Renda típica do responsável pelo domicílio: ${brl(c.incomeMedian)}` : `. Typical household-head income: ${brl(c.incomeMedian)}`;
+  if (c.incomeMedian !== null) text += pt ? `. Renda típica do responsável pelo domicílio: ${brl(c.incomeMedian, opts.lang)}` : `. Typical household-head income: ${brl(c.incomeMedian, opts.lang)}`;
   text += c.partial ? (pt ? ' (o IBGE protege alguns números de setores pequenos).' : ' (IBGE withholds some figures for small tracts).') : '.';
   return { text, source: CENSUS_SOURCE[opts.lang] };
 }
@@ -226,7 +226,7 @@ export function combinedCensusLine(c: CensusAround | null | undefined, places: n
   const parts: string[] = [pt ? `${where} cerca de ${fmt(c.people, 'pt')} moradores num raio de 300 m` : `${where} about ${fmt(c.people, 'en')} residents within 300 m`];
   if (opts.withRace && c.blackOrBrown !== null) parts.push(pt ? `${pct(c.blackOrBrown / c.people)} se declaram pretos ou pardos` : `${pct(c.blackOrBrown / c.people)} identify as Black or brown`);
   if (opts.heat && c.noTreesShare !== null) parts.push(pt ? `${pct(c.noTreesShare)} das casas estão em ruas sem árvores` : `${pct(c.noTreesShare)} of homes are on treeless streets`);
-  if (c.incomeMedian !== null) parts.push(pt ? `a renda típica do responsável é ${brl(c.incomeMedian)}` : `the typical household-head income is ${brl(c.incomeMedian)}`);
+  if (c.incomeMedian !== null) parts.push(pt ? `a renda típica do responsável é ${brl(c.incomeMedian, opts.lang)}` : `the typical household-head income is ${brl(c.incomeMedian, opts.lang)}`);
   const last = parts.pop()!;
   const text = parts.length ? `${parts.join('; ')}; ${pt ? 'e' : 'and'} ${last}.` : `${last}.`;
   return { text, source: pt ? 'IBGE, Censo 2022 (cada setor contado uma vez)' : 'IBGE, 2022 Census (each tract counted once)' };

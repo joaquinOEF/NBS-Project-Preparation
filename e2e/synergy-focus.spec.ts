@@ -79,6 +79,21 @@ test.describe('a focused report prints what was asked', () => {
     expect(plain).not.toContain('Foco deste relatório');
     expect((await (await page.request.get(`/api/cohort/${cohort.id}/synergies`)).json()).report.request.focus).toEqual(ALL_FOCUS);
 
+    // With both buttons there, the card still reads on a phone: beside them its title was one letter per line.
+    const wide = page.viewportSize()!;
+    for (const lang of ['en', 'pt']) {
+      await page.evaluate(l => localStorage.setItem('i18nextLng', l), lang);
+      await page.reload();
+      await page.getByTestId('view-projects').click();
+      await expect(page.getByTestId('synergy-print')).toBeVisible();
+      for (const width of [360, 390, 430]) {
+        await page.setViewportSize({ width, height: 844 });
+        expect((await page.getByTestId('synergy-panel').locator('h3').boundingBox())!.width, `${lang} ${width}`).toBeGreaterThan(180);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${lang} ${width}`).toBeLessThanOrEqual(0);
+      }
+      await page.setViewportSize(wide);
+    }
+
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet('Organizações');
     ws.addRow(['Organização', 'O que já tem', 'O que quer implementar']);

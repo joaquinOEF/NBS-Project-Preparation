@@ -11,7 +11,7 @@ import { AlertTriangle, Check, FileText, Loader2, Paperclip, Quote, RotateCw, Tr
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/core/components/ui/dialog';
 import { Button } from '@/core/components/ui/button';
 import { useTranslation } from 'react-i18next';
-import { isGenericLine, isNatureBased, solutionName, type Lang, type Contradiction, type Outcome, type OutcomeRow, type AddedProject, type Pending, type Reply, type ReviewScreen, type Source } from '@shared/call-projects';
+import { brl as money, isGenericLine, isNatureBased, solutionName, type Lang, type Contradiction, type Outcome, type OutcomeRow, type AddedProject, type Pending, type Reply, type ReviewScreen, type Source } from '@shared/call-projects';
 import type { CallAnswer } from '@shared/cohort-schema';
 
 interface CallView {
@@ -45,8 +45,7 @@ interface Step {
   contradictions?: Review['contradictions'];
 }
 
-const useT = () => { const { t, i18n } = useTranslation(); return { t, lang: (i18n.language?.startsWith('en') ? 'en' : 'pt') as Lang }; };
-const brl = (n: number) => `R$ ${Math.round(n).toLocaleString('pt-BR')}`;
+const useT = () => { const { t, i18n } = useTranslation(); const lang: Lang = i18n.language?.startsWith('en') ? 'en' : 'pt'; return { t, lang, brl: (n: number) => money(n, lang) }; };
 const tagBase = 'inline-block whitespace-nowrap rounded-full px-2 py-px text-[11px] font-semibold';
 const OnPlatform = () => { const { t } = useT(); return <span className={`${tagBase} bg-sky-100 text-sky-950 dark:bg-sky-900 dark:text-sky-50`} data-testid="tag-platform">{t('callFiles.tagPlatform')}</span>; };
 const FromCall = ({ label }: { label: string }) => { const { t } = useT(); return <span className={`${tagBase} bg-amber-100 text-amber-950 dark:bg-amber-900 dark:text-amber-50`} data-testid="tag-call">{t('callFiles.tagNew', { call: label })}</span>; };
@@ -67,7 +66,7 @@ export function Passage({ source, quiet }: { source: Source | null | undefined; 
 }
 
 function ProjectBody({ s, label }: { s: ReviewScreen; label: string }) {
-  const { t, lang } = useT();
+  const { t, lang, brl } = useT();
   const l = s.lined, p = l.project, pl = l.platform;
   const lines = p.items.filter(i => !i.group && i !== l.overlap && i.name !== l.overlap?.name);
   const names = (xs: typeof lines) => xs.slice(0, 6).map(i => `${i.name}${i.amount != null ? ` (${brl(i.amount)})` : ''}`).join(', ') + (xs.length > 6 ? t('callFiles.andMore', { n: xs.length - 6 }) : '');
@@ -122,7 +121,7 @@ function ProjectBody({ s, label }: { s: ReviewScreen; label: string }) {
 
 type PartForm = { name: string; natureBased: boolean; amount: string };
 const toAmount = (s: string): number | null => { const t = s.replace(/[R$\s]/g, ''); if (!t) return null; const n = Number(/,\d{1,2}$/.test(t) ? t.replace(/\./g, '').replace(',', '.') : t.replace(/[.,](?=\d{3}(\D|$))/g, '')); return Number.isFinite(n) ? n : null; };
-const fromAmount = (n: number | null | undefined) => n == null ? '' : Math.round(n).toLocaleString('pt-BR');
+const fromAmount = (n: number | null | undefined, lang: Lang) => n == null ? '' : money(n, lang).slice(3);
 const field = 'h-8 rounded-md border border-input bg-background px-2 text-[12.5px]';
 const day = (iso: string | null | undefined, lang: Lang) => iso ? new Date(iso).toLocaleDateString(lang === 'en' ? 'en-GB' : 'pt-BR') : '';
 
@@ -148,14 +147,14 @@ const partsOut = (parts: PartForm[]) => parts.filter(x => x.name.trim()).map(x =
 
 /** "Tem algo errado": the values of one project, to change on the spot. What the files say stays beside each change. */
 function FixForm({ s, saving, onSave }: { s: Screen; saving: boolean; onSave: (fix: unknown) => void }) {
-  const { t } = useT();
+  const { t, lang, brl } = useT();
   const was = s.fix?.fix;
   const stated = Array.from(new Set(s.totals ?? []));
-  const [total, setTotal] = useState(fromAmount(was?.total ?? (stated.length === 1 ? stated[0] : null)));
+  const [total, setTotal] = useState(fromAmount(was?.total ?? (stated.length === 1 ? stated[0] : null), lang));
   const [place, setPlace] = useState(was?.place ?? s.place ?? '');
-  const [amounts, setAmounts] = useState<Record<string, string>>(() => Object.fromEntries((s.parts ?? []).map(p => [p.key, fromAmount(was?.parts?.[p.key]?.amount !== undefined ? was.parts[p.key].amount : p.amount)])));
+  const [amounts, setAmounts] = useState<Record<string, string>>(() => Object.fromEntries((s.parts ?? []).map(p => [p.key, fromAmount(was?.parts?.[p.key]?.amount !== undefined ? was.parts[p.key].amount : p.amount, lang)])));
   const [out, setOut] = useState<Set<string>>(() => new Set(Object.entries(was?.parts ?? {}).filter(([, v]) => v.out).map(([k]) => k)));
-  const [added, setAdded] = useState<PartForm[]>(() => (was?.added ?? []).map(a => ({ name: a.name, natureBased: a.natureBased, amount: fromAmount(a.amount) })));
+  const [added, setAdded] = useState<PartForm[]>(() => (was?.added ?? []).map(a => ({ name: a.name, natureBased: a.natureBased, amount: fromAmount(a.amount, lang) })));
   const save = () => {
     const all = toAmount(total);
     onSave({
@@ -195,7 +194,7 @@ function FixForm({ s, saving, onSave }: { s: Screen; saving: boolean; onSave: (f
 }
 
 function ReviewDialog({ slug, callId, startAt, onClose, onChanged }: { slug: string; callId: string | null; startAt: string | null; onClose: () => void; onChanged: () => void }) {
-  const { t, lang } = useT();
+  const { t, lang, brl } = useT();
   const [data, setData] = useState<Review | null>(null);
   const [at, setAt] = useState(0);
   const [choice, setChoice] = useState(''); const [note, setNote] = useState(''); const [memberId, setMemberId] = useState('');
@@ -364,7 +363,6 @@ function ReviewDialog({ slug, callId, startAt, onClose, onChanged }: { slug: str
   );
 }
 
-const range = (r: { low: number; high: number } | null | undefined) => !r || (!r.low && !r.high) ? '—' : r.low === r.high ? brl(r.low) : `${brl(r.low)} – ${brl(r.high)}`;
 const STATE_CLS: Record<OutcomeRow['state'], string> = {
   in: 'text-emerald-700 dark:text-emerald-300', out: 'text-muted-foreground', open: 'text-amber-700 dark:text-amber-300', off: 'text-destructive',
 };
@@ -385,10 +383,10 @@ function ReplyBox({ point, was, onSave }: { point: string; was?: string; onSave:
 
 /** A project the reading missed, written by the coordination. */
 function AddProject({ label, members, was, onSave, onClose }: { label: string; members: Array<{ id: string; orgName: string }>; was?: AddedProject; onSave: (p: unknown) => Promise<void>; onClose: () => void }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const [memberId, setMemberId] = useState(was?.memberId ?? ''); const [title, setTitle] = useState(was?.title ?? '');
-  const [summary, setSummary] = useState(was?.summary ?? ''); const [place, setPlace] = useState(was?.place ?? ''); const [total, setTotal] = useState(fromAmount(was?.total));
-  const [parts, setParts] = useState<PartForm[]>((was?.parts ?? []).map(a => ({ name: a.name, natureBased: a.natureBased, amount: fromAmount(a.amount) })));
+  const [summary, setSummary] = useState(was?.summary ?? ''); const [place, setPlace] = useState(was?.place ?? ''); const [total, setTotal] = useState(fromAmount(was?.total, lang));
+  const [parts, setParts] = useState<PartForm[]>((was?.parts ?? []).map(a => ({ name: a.name, natureBased: a.natureBased, amount: fromAmount(a.amount, lang) })));
   const [busy, setBusy] = useState(false);
   return (
     <div className="mt-2 space-y-2 rounded-lg border px-3 py-2.5 text-[12.5px]" data-testid="call-add-project">
@@ -413,7 +411,8 @@ function AddProject({ label, members, was, onSave, onClose }: { label: string; m
 }
 
 function OutcomeView({ slug, callId, stamp, onOpen, onChanged }: { slug: string; callId: string; stamp: string; onOpen: (key: string) => void; onChanged: () => void }) {
-  const { t, lang } = useT();
+  const { t, lang, brl } = useT();
+  const range = (r: { low: number; high: number } | null | undefined) => !r || (!r.low && !r.high) ? '—' : r.low === r.high ? brl(r.low) : `${brl(r.low)} – ${brl(r.high)}`;
   const [data, setData] = useState<OutcomeData | null>(null);
   const [adding, setAdding] = useState<string | null>(null); const [failed, setFailed] = useState(false);
   const correct = async (body: unknown) => {
