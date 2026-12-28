@@ -168,9 +168,13 @@ test.describe('in a session — the question is asked before the price', () => {
     await chip('Sim, o mesmo tamanho').click();
     await expect(page.getByTestId('solution-test-cost').last()).toContainText('96 m²', { timeout: 30_000 });
 
-    const state = await (await request.get(`/api/cbo/${cboId}`)).json();
-    const sections = (state.state ?? state).sections;
-    const tests = JSON.parse(sections.intervention_type.fields.solution_tests_json.value);
+    // The first card already reads 96 m², so the page alone does not say the
+    // second answer was saved: wait for the record.
+    const read = async () => { const s = await (await request.get(`/api/cbo/${cboId}`)).json(); return (s.state ?? s).sections; };
+    const testsOf = (s: any) => JSON.parse(s.intervention_type.fields.solution_tests_json.value);
+    await expect.poll(async () => testsOf(await read()).find((t: any) => t.solutionId === 'biovaletas')?.areaM2, { timeout: 30_000 }).toBe(96);
+    const sections = await read();
+    const tests = testsOf(sections);
     expect(tests.find((t: any) => t.solutionId === 'jardins-de-chuva').areaM2).toBe(96);
     expect(tests.find((t: any) => t.solutionId === 'biovaletas').areaM2).toBe(96);
     expect(sections.intervention_site.fields.site_area_m2.value, 'the place keeps what it drew').toBe('2900');

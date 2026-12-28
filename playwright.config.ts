@@ -17,7 +17,9 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  workers: process.env.CI ? 2 : undefined,
+  // The slow tests wait more than they compute, so six share one server well:
+  // 1,180 tests in 4 min 20 s on a 10-core Mac (28 Dec 2026), 6 min 30 s before.
+  workers: process.env.CI ? 2 : 6,
   // HTML report (open with `npm run test:e2e:report`) + concise console list.
   reporter: [['html', { open: 'never' }], ['list']],
   // 60 s, not 30: every chip click now waits for the chip guard to arm (up to
@@ -49,7 +51,7 @@ export default defineConfig({
   },
   projects: [
     // ── @smoke: the inner-loop tier ────────────────────────────────────────
-    // The full suite is 4.2 minutes. Running it after every small change cost
+    // The full suite is over 4 minutes. Running it after every small change cost
     // ~30 minutes in a single session, most of it re-proving things that could
     // not have broken. This tier is what runs WHILE iterating; the full suite
     // runs once before a PR.
