@@ -26,3 +26,14 @@ export function platformNotes(f: SynergyFacts): string[] {
   if (f.visitPt) L.push(`visita técnica da coordenação: ${f.visitPt.slice(0, 400)}`);
   return L.map(l => neutraliseInjected(l).text.replace(/\s+/g, ' ').trim()).filter(Boolean);
 }
+
+/** The same, short and labelled in the reader's language, for a coordinator's page (shared/call-overview.ts). Never the organisation's contact, never a score. */
+export function platformSaid(f: SynergyFacts, lang: 'pt' | 'en'): Array<{ label: string; text: string }> {
+  const say = (pt: string, en: string) => (lang === 'en' ? en : pt);
+  const label = (id: string) => (lang === 'en' && getSolution(id)?.en.label) || name(id);
+  const L: Array<{ label: string; text: string }> = [];
+  if (f.tested?.length) L.push({ label: say('Testou no Encontro 3', 'Tried in Workshop 3'), text: f.tested.map(t => `${label(t.id)}${t.reaction ? ` (${REACTION[t.reaction][lang].toLowerCase()})` : ''}`).join('; ') });
+  if (f.tenure) L.push({ label: say('Terreno, segundo a organização', 'Land, according to the organisation'), text: cboDisplayValue('intervention_site', 'land_tenure', f.tenure, lang) || f.tenure });
+  if (f.visitPt) L.push({ label: say('Visita técnica', 'Technical visit'), text: f.visitPt });
+  return L;
+}

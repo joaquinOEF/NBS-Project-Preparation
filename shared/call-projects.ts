@@ -70,6 +70,10 @@ export const FoundSchema = z.object({
     /** Where its description starts, so the second pass knows what to read. */
     ...sourced,
   })),
+  /** How many projects the application says the programme will have, when it says so. */
+  promised: z.object({ count: z.number(), ...sourced }).optional(),
+  /** What the application says EVERY project has to show or prove before it is supported. */
+  requirements: z.array(z.object({ text: z.string(), ...sourced })).optional(),
 });
 export type Found = z.infer<typeof FoundSchema>;
 
@@ -99,6 +103,21 @@ export const ReadSchema = z.object({
 });
 export type RawReading = z.infer<typeof ReadSchema>;
 
+/** What a person asks of a project first, beyond its money: how long, for whom, what comes out of it, in which order. */
+export const DETAIL_KINDS = ['prazo', 'pessoas', 'entrega', 'etapa'] as const;
+export type DetailKind = typeof DETAIL_KINDS[number];
+/** Pass 2b: the same project, read for its details. Separate, so that a failure here never costs the project. */
+export const DetailsSchema = z.object({
+  details: z.array(z.object({
+    kind: z.enum(DETAIL_KINDS),
+    text: z.string(),
+    /** Months for 'prazo'; how many for 'pessoas'. */
+    number: z.number().optional(),
+    ...sourced,
+  })),
+});
+export type RawDetails = z.infer<typeof DetailsSchema>;
+
 // ── what is kept after checking ──────────────────────────────────────────────
 
 export interface CallFileText { id: string; filename: string; text: string }
@@ -119,6 +138,9 @@ export interface CallItem {
   byCoordination?: { was: number | null; added?: boolean };
 }
 
+/** One thing the files say about a project, as short text beside its passage. */
+export interface CallDetail { kind: DetailKind; text: string; number: number | null; source: Source }
+
 export interface CallProject {
   /** Stable across readings of the same file: the organisation and title as written. */
   key: string;
@@ -131,6 +153,8 @@ export interface CallProject {
   items: CallItem[];
   land: { value: string; source: Source } | null;
   cobenefits: Array<{ tag: Cobenefit; source: Source }>;
+  /** Absent on a reading made before 28 Dec 2026, or when that pass failed: not the same as "the files say nothing". */
+  details?: CallDetail[];
   /** What the model returned that did not survive the check, in words a person can read. */
   dropped: string[];
   /** A project the reading missed, written by a coordinator: the organisation it is of. */
@@ -185,6 +209,39 @@ export function amountsIn(passage: string): number[] {
 /** An amount stands only when its own passage states it (to the real). */
 export const amountInQuote = (amount: number, quote: string) => amountsIn(quote).some(n => Math.abs(n - amount) < 1);
 
+/** The file a passage is in — found, not believed. */
+export function sourceIn(files: CallFileText[], v: { file: number; quote: string }): Source | null {
+  const named = files[v.file];
+  const f = named && quoteIn(v.quote, named.text) ? named : files.find(x => quoteIn(v.quote, x.text));
+  return f ? { fileId: f.id, filename: f.filename, quote: v.quote.trim() } : null;
+}
+
+/** Every number a text states has to be in its passage. */
+const numbersHold = (text: string, quote: string) => {
+  const there = amountsIn(quote);
+  return amountsIn(text).every(n => there.some(m => Math.abs(m - n) < 0.01));
+};
+
+/** The details whose passage is in a file and holds every number they state. The rest is left out. */
+export function verifyDetails(raw: RawDetails, files: CallFileText[]): CallDetail[] {
+  const out: CallDetail[] = [];
+  for (const d of raw.details ?? []) {
+    const text = d.text?.trim(); const source = text ? sourceIn(files, d) : null;
+    if (!text || !source || !numbersHold(text, d.quote)) continue;
+    const number = d.number != null && amountInQuote(d.number, d.quote) ? d.number : null;
+    if (d.kind === 'prazo' && number == null) continue;
+    if (!out.some(x => x.kind === d.kind && squash(x.text) === squash(text))) out.push({ kind: d.kind, text, number, source });
+  }
+  return out;
+}
+
+/** What the application says of all its projects, checked the same way. */
+export function verifyProgramme(found: Found, files: CallFileText[]): Pick<CallReading, 'promised' | 'requirements'> {
+  const p = found.promised, at = p && Number.isInteger(p.count) && p.count > 0 && amountInQuote(p.count, p.quote) ? sourceIn(files, p) : null;
+  const requirements = (found.requirements ?? []).flatMap(r => { const source = r.text?.trim() ? sourceIn(files, r) : null; return source && numbersHold(r.text, r.quote) ? [{ text: r.text.trim(), source }] : []; });
+  return { ...(at ? { promised: { count: p!.count, source: at } } : {}), ...(requirements.length ? { requirements } : {}) };
+}
+
 /**
  * A model's reading of one project, checked against the files it read.
  * Whatever cannot be found where the model says it is, is dropped and named.
@@ -195,10 +252,9 @@ export function verifyReading(raw: RawReading, files: CallFileText[]): CallProje
     // WHICH file a passage is in is found, not believed: with two files in
     // front of it the model names the wrong one about one time in ten (measured
     // 14 Dec 2026), and the passage is the evidence either way.
-    const named = files[v.file];
-    const f = named && quoteIn(v.quote, named.text) ? named : files.find(x => quoteIn(v.quote, x.text));
-    if (!f) { dropped.push(`${what}: o trecho não está em nenhum arquivo — “${v.quote.slice(0, 90)}”`); return null; }
-    return { fileId: f.id, filename: f.filename, quote: v.quote.trim() };
+    const s = sourceIn(files, v);
+    if (!s) dropped.push(`${what}: o trecho não está em nenhum arquivo — “${v.quote.slice(0, 90)}”`);
+    return s;
   };
 
   const orgSrc = src(raw.organisation, 'organização');
@@ -520,6 +576,8 @@ export interface CallReading {
   call: { name: string; funder: string; proponent: string };
   files: Array<{ id: string; filename: string }>;
   projects: CallProject[];
+  promised?: { count: number; source: Source };
+  requirements?: Array<{ text: string; source: Source }>;
   /** Projects the first pass named that could not be read or did not survive the check. */
   missed: string[];
   model: string;

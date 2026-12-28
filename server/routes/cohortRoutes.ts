@@ -65,12 +65,14 @@ import { synergyFactsFrom, synergyExtrasFrom, interestOf, type SynergyFacts } fr
 import { proposeSolutionsTable, applyReview, crossAnalysis, doubtsIn, coordinationNoteFor, type SolutionsTable, type PlatformSide, type Hazard3, type CoordinationNote } from '@shared/network-solutions';
 import { networkScope, gridsOf } from '../services/networkFiles';
 import { guessOrganisations, asCallFile, readCallFiles, wordsFor, newUsage } from '../services/callFileReader';
-import { platformNotes } from '../services/platformNotes';
+import { platformNotes, platformSaid } from '../services/platformNotes';
 import { lineUp, lineUpKnown, reviewScreen, contradictionsOf, outcomeOf, aliasesFrom, aliasKey, applyFix, carryAnswers, factsOf, isStale, lostFix, partKey, repliesFor, replyKey, type AddedPart, type AddedProject, type Aliases, type Fix, type PlatformProposal, type Words } from '@shared/call-projects';
 import { callContextFrom, callLine, callEvidence, changedSince, noteLines, notesFor, PENDING_PT, pendingText, type CallContext, type CallCross, type CallNote } from '@shared/call-context';
 import { cohortCallFiles, type CallAnswer } from '@shared/cohort-schema';
 import { synergyRequestFrom, settleRequest, SYNERGY_FOCUS, ALL_FOCUS } from '@shared/synergy-focus';
 import { buildCrossWorkbook } from '../services/synergyCrossXlsx';
+import { callOverview, type CallOverview, type OverviewInput } from '@shared/call-overview';
+import { buildOverviewWorkbook, renderOverviewHtml } from '../services/callOverviewFiles';
 import { hazardAtPin } from '../services/sgbPointHazard';
 import { orgHealth, VERDICT_ORDER } from '@shared/cohort-doctor';
 import { buildSynergyReport, type SynergyInputs } from '../services/synergyReport';
@@ -1891,6 +1893,49 @@ export function registerCohortRoutes(app: Express): void {
       { files: await callFilesOf(call.id), words: call.words ?? {}, callLabel: call.label, aliases: await aliasesOf(cohort.id), lang });
     res.json({ label: call.label, outcome, reasons: pendingText(lang), members: (await platformSide(cohort)).map(p => ({ id: p.memberId, orgName: p.orgName })),
       added: Object.entries(call.answers ?? {}).filter(([k, a]) => k.startsWith('add:') && a.choice === 'add').map(([key, a]) => ({ key, project: a.project, by: a.by, at: a.at })), off: Object.entries(call.answers ?? {}).filter(([, a]) => a.choice === 'off').map(([key, a]) => ({ key, note: a.note ?? '', by: a.by, at: a.at })) });
+  }));
+
+  // ── the overview: every project on one page, and where the files disagree ──
+  // Ready as soon as the files are read; no answer is needed to see it or to take it away.
+  const overviewOf = async (cohort: typeof cohorts.$inferSelect, call: typeof cohortCallFiles.$inferSelect, lang: 'pt' | 'en'): Promise<CallOverview> => {
+    const board = await boardData(cohort.id, 'pt');
+    const members = (await db.select().from(cohortMembers).where(eq(cohortMembers.cohortId, cohort.id))).filter(m => m.cboStateId);
+    const rows = members.length ? await db.select({ id: cboStates.id, sections: cboStates.sections }).from(cboStates).where(inArray(cboStates.id, members.map(m => m.cboStateId!))) : [];
+    const stored = new Map(rows.map(r => [r.id, r.sections]));
+    const facts: NonNullable<OverviewInput['facts']> = {};
+    for (const m of members) {
+      const org = board.orgs.find(o => o.memberId === m.id);
+      let said: Array<{ label: string; text: string }> = [];
+      try { said = platformSaid(synergyFactsFrom((getCboState(m.cboStateId!)?.sections ?? stored.get(m.cboStateId!) ?? {}) as any), lang); } catch { /* an unreadable record costs its lines, not the page */ }
+      facts[m.id] = { hazards: org?.evidence?.hazards ?? [], said, plans: (org?.planLinks ?? []).map(l => ({ title: l.title, connection: l.connection })) };
+    }
+    return callOverview({ label: call.label, reading: call.reading!, files: await callFilesOf(call.id), platform: board.platform, answers: call.answers ?? {}, words: call.words ?? {}, aliases: await aliasesOf(cohort.id), lang, facts });
+  };
+  const langOf = (req: Request): 'pt' | 'en' => (req.query.lang === 'en' ? 'en' : 'pt');
+  const fileSafe = (label: string) => label.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'candidatura';
+
+  app.get('/api/cohort/:coordinatorSlug/call-files/:callId/overview', wrap(async (req, res) => {
+    const cohort = (req as any).cohort, call = await callOf(cohort.id, req.params.callId);
+    if (!call?.reading) { res.status(404).json({ error: 'no reading for this call yet' }); return; }
+    res.json({ overview: await overviewOf(cohort, call, langOf(req)), reasons: pendingText(langOf(req)) });
+  }));
+  /** The same as a workbook: one row per project, then every value with its file and passage. */
+  app.get('/api/cohort/:coordinatorSlug/call-files/:callId/overview.xlsx', wrap(async (req, res) => {
+    const cohort = (req as any).cohort, call = await callOf(cohort.id, req.params.callId);
+    if (!call?.reading) { res.status(404).json({ error: 'no reading for this call yet' }); return; }
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="${langOf(req) === 'en' ? 'projects' : 'projetos'}-${fileSafe(call.label)}.xlsx"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(await buildOverviewWorkbook([await overviewOf(cohort, call, langOf(req))], langOf(req)));
+  }));
+  /** The same to print: the whole application, or one project with `?project=`. */
+  app.get('/api/cohort/:coordinatorSlug/call-files/:callId/overview/print', wrap(async (req, res) => {
+    const cohort = (req as any).cohort, call = await callOf(cohort.id, req.params.callId);
+    if (!call?.reading) { res.status(404).send('Not found'); return; }
+    const o = await overviewOf(cohort, call, langOf(req)), one = typeof req.query.project === 'string' ? req.query.project : null;
+    if (one && !o.projects.some(p => p.key === one)) { res.status(404).send('Not found'); return; }
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.send(renderOverviewHtml(o, langOf(req), one ? [one] : undefined));
   }));
 
   // ONE statement per column: two coordinators answering different screens do not undo each other.

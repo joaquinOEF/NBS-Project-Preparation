@@ -242,6 +242,16 @@ export const PASS_BUDGETS: PassBudget[] = [
     blocking: false,
   },
   {
+    id: 'callFileDetails',
+    env: 'CALL_FILES_DETAILS_TIMEOUT_MS',
+    capMs: 60_000,
+    measuredMs: 16_203,
+    measuredOn: '2026-12-28',
+    how: 'One live reading of the same two-file application on claude-sonnet-5-6 at low effort, files reused from the prompt cache after the first: 8.8, 14.9, 15.3, 15.4 and 16.2 s.',
+    costsWhenItFires: 'that project is shown without its duration, people, deliverables and steps, and the page says they were not read; reading again brings them',
+    blocking: false,
+  },
+  {
     id: 'callFileWho',
     env: 'CALL_FILES_WHO_TIMEOUT_MS',
     capMs: 60_000,

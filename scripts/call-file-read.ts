@@ -21,7 +21,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { extractToString } from '../server/services/fileExtract';
 import { asCallFile, readCallFiles, wordsFor, newUsage, PASS_TIMINGS, CALL_FILES_MODEL } from '../server/services/callFileReader';
-import { lineUp, reviewScreen, type PlatformProposal } from '../shared/call-projects';
+import { lineUp, reviewScreen, type PlatformProposal, type Words } from '../shared/call-projects';
+import { callOverview } from '../shared/call-overview';
 
 const args = process.argv.slice(2);
 const value = (name: string) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
@@ -48,11 +49,12 @@ async function main() {
   console.log(`\n${reading.call.name} · ${reading.call.funder} · ${reading.call.proponent} — ${(reading.ms / 1000).toFixed(0)} s`);
   if (reading.missed.length) console.log(`missed:\n${reading.missed.map(m => '  ' + m).join('\n')}`);
 
-  const screens = [];
+  const screens = []; const allWords: Record<string, Words> = {};
   for (const p of reading.projects) {
     const l = lineUp(p, platform);
     const t0 = Date.now();
     const words = args.includes('--words') ? await wordsFor(l, files) : null;
+    if (words) allWords[p.key] = words;
     const screen = reviewScreen(l, files, words, reading.call.funder || 'edital');
     screens.push({ ...screen, wordsMs: words ? Date.now() - t0 : null, rawWords: words });
     console.log(`\n■ ${p.organisation.name} — ${p.title}`);
@@ -66,9 +68,18 @@ async function main() {
     console.log(`  ? ${screen.question}`);
     for (const a of screen.ask) console.log(`    ask: ${a.point}`);
   }
+  // What a coordinator sees the moment the files are read, before answering anything.
+  const overview = callOverview({ label: reading.call.funder || 'edital', reading, files, platform, answers: {}, words: allWords });
+  console.log(`\n── overview · promised ${overview.promised?.count ?? '—'} · required: ${overview.requirements.map(r => r.text).join(' | ') || '—'}`);
+  for (const f of overview.findings) console.log(`  [${f.id}] ${f.text}`);
+  for (const p of overview.projects) {
+    console.log(`\n□ ${p.organisation} — ${p.title}\n  money: ${p.money.map(m => `${m.amount.toLocaleString('pt-BR')} ${m.how}${m.how === 'summed' ? ` ×${m.lines}` : ''} [${m.filename}]`).join(' · ')}`);
+    for (const d of p.details ?? []) console.log(`  ${d.kind}: ${d.text}${d.number != null ? ` (${d.number})` : ''}`);
+    for (const q of p.points) console.log(`  • ${q.text}`);
+  }
   const out = value('--out') ?? 'call-reading.json';
   for (const [id, ms] of Object.entries(PASS_TIMINGS)) console.log(`timing ${id}: ${ms.length} call(s) · slowest ${Math.max(...ms)} ms · all ${ms.join(', ')}`);
-  fs.writeFileSync(out, JSON.stringify({ reading, screens, usage, raws, files }, null, 2));
+  fs.writeFileSync(out, JSON.stringify({ reading, words: allWords, overview, screens, usage, raws, files }, null, 2));
   console.log(`\nsaved: ${out}`);
 }
 main().catch(e => { console.error(e); process.exit(1); });

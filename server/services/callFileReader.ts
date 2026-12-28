@@ -23,7 +23,7 @@ import { withBudget } from './passBudget';
 import { neutraliseInjected, UNTRUSTED_RULE } from '@shared/untrusted-content';
 import { suggestOrgName } from '@shared/network-solutions';
 import {
-  FoundSchema, ReadSchema, WordsSchema, verifyReading, ITEM_KINDS, COBENEFITS,
+  FoundSchema, ReadSchema, DetailsSchema, WordsSchema, verifyReading, verifyDetails, verifyProgramme, ITEM_KINDS, COBENEFITS,
   type CallFileText, type PlatformProposal, type CallProject, type CallReading, type Found, type Lined, type Words, type RawReading,
 } from '@shared/call-projects';
 
@@ -59,7 +59,23 @@ ${UNTRUSTED_RULE}
 - Um projeto é de UMA organização nomeada e tem descrição própria (ficha, seção ou aba). O programa como um todo não é um projeto. Vagas ainda não preenchidas ("a selecionar") não são projetos.
 - Olhe TODOS os arquivos: uma organização pode ter ficha em um e orçamento em outro. Liste cada projeto uma vez.
 - \`organisation\`: o nome como escrito. \`title\`: o nome do projeto como escrito, ou 3 a 6 palavras suas se não tiver.
-- ${QUOTE_RULE} Aqui o trecho é onde a descrição do projeto começa.`;
+- ${QUOTE_RULE} Aqui o trecho é onde a descrição do projeto começa.
+- \`promised\`: só se o texto disser QUANTOS projetos (subprojetos) o programa vai apoiar ao todo. \`count\` é esse número, em algarismos no trecho. Se não disser, deixe de fora.
+- \`requirements\`: só se o texto disser o que CADA projeto precisa apresentar ou comprovar para receber o apoio (documentos, tempo de atuação, autorização de uso do lugar). Um item por exigência, em poucas palavras simples. Lista vazia se não disser.`;
+
+const DETAILS_SYSTEM = `Você lê, nos arquivos de uma candidatura a um edital, UM projeto de UMA organização, e devolve o que está escrito sobre prazo, pessoas, entregas e etapas DESTE projeto. Nunca do programa como um todo.
+
+${UNTRUSTED_RULE}
+
+${QUOTE_RULE}
+
+\`details\`, um por informação:
+- \`prazo\`: quanto tempo o projeto dura. \`number\` em meses. Se os arquivos dão durações diferentes, liste cada uma.
+- \`pessoas\`: quem participa ou é beneficiado e quantas pessoas, nunca a equipe que executa o projeto ("19 beneficiários diretos", "40 participantes em duas turmas"). \`number\` é a quantidade. Se aparecem quantidades diferentes, liste cada uma, com as palavras do arquivo para dizer quem são.
+- \`entrega\`: o que o projeto vai deixar pronto ou realizar, até oito, as mais concretas primeiro, com a quantidade quando houver ("5 hortas comunitárias", "Plano comunitário de redução de risco").
+- \`etapa\`: as fases do cronograma, na ordem, até oito ("Meses 1 a 3: projetos e compras").
+
+\`text\`: curto, em português, com as palavras do arquivo. Todo número em \`text\` precisa estar no trecho citado, em algarismos. Nunca nomes de pessoas, telefones, CPF. Não preencha o que não está escrito: lista vazia é uma resposta boa.`;
 
 const READ_SYSTEM = `Você lê, nos arquivos de uma candidatura a um edital, UM projeto de UMA organização, e devolve o que está escrito sobre ele.
 
@@ -128,6 +144,16 @@ function fakeSections(files: CallFileText[]): Array<{ file: number; organisation
   });
   return out;
 }
+/** "Projetos previstos: 5" and "Cada projeto apresenta: …" lines, for the fake reader. */
+function fakeProgramme(files: CallFileText[]): Partial<Found> {
+  const out: Partial<Found> = {};
+  files.forEach((f, file) => { for (const l of f.text.split('\n')) {
+    const p = l.match(/^Projetos previstos:\s*(\d+)/), r = l.match(/^Cada projeto apresenta:\s*(.+)$/);
+    if (p) out.promised = { count: Number(p[1]), file, quote: l };
+    if (r) out.requirements = [...(out.requirements ?? []), { text: r[1], file, quote: l }];
+  } });
+  return out;
+}
 function fakeRaw(files: CallFileText[], organisation: string): RawReading | null {
   const s = fakeSections(files).find(x => x.organisation === organisation);
   if (!s) return null;
@@ -143,6 +169,16 @@ function fakeRaw(files: CallFileText[], organisation: string): RawReading | null
   return { organisation: { name: organisation, file: s.file, quote: s.heading }, title, summary: title, totals, items: items.length ? items : [{ name: title, technique: title.toLowerCase(), kind: NATURE.test(title) ? 'sbn' : 'outro', level: 'linha', file: s.file, quote: `Subprojeto: ${title}` }], cobenefits: [] } as RawReading;
 }
 
+function fakeDetails(files: CallFileText[], organisation: string): CallProject['details'] {
+  const s = fakeSections(files).find(x => x.organisation === organisation);
+  const kinds = { Prazo: 'prazo', Pessoas: 'pessoas', Entrega: 'entrega', Etapa: 'etapa' } as const;
+  return verifyDetails({ details: (s?.lines ?? []).flatMap(l => {
+    const m = l.match(/^(Prazo|Pessoas|Entrega|Etapa):\s*(.+)$/); if (!m) return [];
+    const n = m[2].match(/\d+/);
+    return [{ kind: kinds[m[1] as keyof typeof kinds], text: m[2], ...(n ? { number: Number(n[0]) } : {}), file: s!.file, quote: l }];
+  }) }, files);
+}
+
 /** How long each model call took, by pass: what shared/model-pass-budgets.ts is measured from (scripts/call-file-read.ts prints it). */
 export const PASS_TIMINGS: Record<string, number[]> = {};
 async function timed<T>(id: string, work: Promise<T>): Promise<T> {
@@ -156,7 +192,7 @@ async function timed<T>(id: string, work: Promise<T>): Promise<T> {
 }
 
 export async function findProjects(files: CallFileText[], usage?: Usage): Promise<Found> {
-  if (fakeMode()) return { call: { name: 'Edital de teste', funder: 'Financiador de teste', proponent: 'Proponente de teste' }, projects: fakeSections(files).map(s => ({ organisation: s.organisation, title: s.lines.find(l => /^Subprojeto:/i.test(l))?.replace(/^Subprojeto:\s*/i, '') ?? s.organisation })) } as Found;
+  if (fakeMode()) return { call: { name: 'Edital de teste', funder: 'Financiador de teste', proponent: 'Proponente de teste' }, projects: fakeSections(files).map(s => ({ organisation: s.organisation, title: s.lines.find(l => /^Subprojeto:/i.test(l))?.replace(/^Subprojeto:\s*/i, '') ?? s.organisation })), ...fakeProgramme(files) } as Found;
   return timed('callFileFind', createStructured({
     input: [{ role: 'system', content: FIND_SYSTEM }, { role: 'user', content: filesBlock(files) }],
     config: { ...model(), maxCompletionTokens: 4000 }, onUsage: count(usage),
@@ -188,6 +224,28 @@ export async function readProject(files: CallFileText[], found: Found['projects'
   return project;
 }
 
+/** Copying what is written, with its passage: Sonnet at low effort does it (measured 28 Dec 2026, docs/call-files.md). */
+const DETAILS_MODEL = process.env.CALL_FILES_DETAILS_MODEL || 'claude-sonnet-5-6';
+/** Pass 2b, one project: how long, for whom, what comes out of it. Undefined on any failure — the project stands without it. */
+export async function readDetails(files: CallFileText[], found: Found['projects'][number], usage?: Usage): Promise<CallProject['details']> {
+  if (fakeMode()) return fakeDetails(files, found.organisation);
+  try {
+    const flag = { truncated: false };
+    const raw = await timed('callFileDetails', createStructured({
+      input: [
+        { role: 'system', content: DETAILS_SYSTEM },
+        { role: 'user', content: filesFirst(files, `O projeto é “${found.title}”, da organização “${found.organisation}”. Só este.`) },
+      ],
+      config: { model: DETAILS_MODEL, reasoningEffort: 'low', maxCompletionTokens: 8000 }, onUsage: count(usage, flag),
+    }, DetailsSchema, 'detalhes_do_projeto'));
+    if (flag.truncated) throw new Error('a resposta foi cortada no limite de tamanho');
+    return verifyDetails(raw, files);
+  } catch (err: any) {
+    console.warn(`[call-files] details of ${found.organisation} not read:`, String(err?.message || err).slice(0, 200));
+    return undefined;
+  }
+}
+
 /** Passes 1 and 2 over a set of files. Projects are read a few at a time. */
 export async function readCallFiles(files: CallFileText[], opts: { concurrency?: number; onProgress?: (done: number, total: number) => void; usage?: Usage; onRaw?: (raw: RawReading) => void } = {}): Promise<CallReading> {
   if (!fakeMode() && !structuredProvider()) throw new Error('no model provider configured');
@@ -204,7 +262,8 @@ export async function readCallFiles(files: CallFileText[], opts: { concurrency?:
       for (let attempt = 0; attempt < 2 && !p; attempt++) {
         try { p = await readProject(files, f, opts); } catch (err: any) { why = String(err?.message || err).slice(0, 200); }
       }
-      if (p) projects.push(p); else missed.push(`${label}: ${why}`);
+      // After the project itself, so the files are in the cache by now.
+      if (p) { const details = await readDetails(files, f, opts.usage); projects.push(details ? { ...p, details } : p); } else missed.push(`${label}: ${why}`);
       opts.onProgress?.(++done, found.projects.length);
     }
   };
@@ -220,7 +279,7 @@ export async function readCallFiles(files: CallFileText[], opts: { concurrency?:
   return {
     call: found.call,
     files: files.map(f => ({ id: f.id, filename: f.filename })),
-    projects: unique, missed,
+    projects: unique, missed, ...verifyProgramme(found, files),
     model: CALL_FILES_MODEL, at: new Date().toISOString(), ms: Date.now() - started,
   };
 }
