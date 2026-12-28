@@ -447,7 +447,8 @@ function SynergyPanel({ cohortId, coordinatorSlug = null, excluded = 0, filesSlo
   return (
     <div className="rounded-xl border border-foreground/10 bg-card" data-testid="synergy-panel">
       <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4 p-5">
-        <div className="flex min-w-0 flex-1 items-start gap-4">
+        {/* Without the basis the buttons stay beside it on a phone and squeeze it to one letter per line. */}
+        <div className="flex min-w-0 flex-1 basis-[300px] items-start gap-4">
           <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
             <Share2 className="h-5 w-5" />
           </div>
@@ -599,7 +600,7 @@ function SynergyPanel({ cohortId, coordinatorSlug = null, excluded = 0, filesSlo
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* The cross as a spreadsheet — only when this report counted a table of the coordination. */}
           {report?.outside && !state?.stale && (
             <a

@@ -16,6 +16,7 @@ import { projectCard, HORIZON_LABEL, type PortfolioOrg, type PortfolioPrefs } fr
 import { PreportfolioMap, PROJECT_COLORS } from './PreportfolioMap';
 import { GroupAssessment } from './GroupAssessment';
 import type { ProjectRecord } from '@shared/portfolio-assessment';
+import { brl as money } from '@shared/call-projects';
 
 type Group = { id: string; title: string; memberIds: string[]; story?: string; learnings?: string; quote?: string; projectId?: string; destination?: string | null; receiver?: string; cityContact?: string };
 
@@ -36,7 +37,6 @@ export function carryOver(prev: Group[], fresh: Group[]): Group[] {
   });
 }
 
-const brl = (n: number) => `R$ ${Math.round(n).toLocaleString('pt-BR')}`;
 const HORIZON_CLS = {
   agora: 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300',
   '2-6-meses': 'border-amber-200 bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300',
@@ -59,6 +59,7 @@ const boardCache = new Map<string, any>();
 export function PreportfolioBoard({ cohortSlug, onConfirmed }: { cohortSlug: string; onConfirmed?: () => void }) {
   const { t, i18n } = useTranslation();
   const lang: 'pt' | 'en' = i18n.language?.startsWith('pt') ? 'pt' : 'en';
+  const brl = (n: number) => money(n, lang);
   const base = `/api/cohort/${cohortSlug}/preportfolio`;
   // The last board seen, per cohort, for this tab session: switching tabs
   // re-mounts this component, and the coordinator should see the board at once

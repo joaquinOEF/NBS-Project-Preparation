@@ -64,6 +64,15 @@ test.describe('call overview — what stands out', () => {
     const o = overview({ facts: { b: { hazards: [], said: [], plans: [], tenure: 'O terreno é nosso' } } });
     expect(o.projects[1].points.map(p => p.text)).toContain('Os arquivos não dizem de quem é o terreno. Na plataforma, a organização respondeu: “O terreno é nosso”.');
   });
+  test('two amounts set against each other are one open point, in both languages', () => {
+    const files = [{ ...DOC, text: `${DOC.text}\nValor total revisto: R$ 550.000,00` }, BUDGET], base = reading();
+    const twice = { ...base.projects[0], totals: [...base.projects[0].totals, { amount: 550000, source: { fileId: 'doc', filename: DOC.filename, quote: 'Valor total revisto: R$ 550.000,00' } }] };
+    const words = { [twice.key]: { summary: '', ask: [{ point: 'O total é R$ 500.000 ou R$ 550.000?', file: 0, quote: 'Valor total revisto: R$ 550.000,00' }] } };
+    const points = (lang: 'pt' | 'en') => overview({ lang, files, words }, { ...base, projects: [twice, ...base.projects.slice(1)] }).projects[0].points.map(p => p.text);
+    expect(points('pt')).toContain('O total aparece com valores diferentes: R$ 500.000 e R$ 550.000.');
+    expect(points('en')).toContain('The total is written with different amounts: R$ 500,000 and R$ 550,000.');
+    for (const lang of ['pt', 'en'] as const) expect(points(lang).join(' '), lang).not.toContain('O total é');
+  });
   test('it needs no answer, and it never touches what is confirmed', () => {
     const o = overview();
     expect(o.asked).toEqual({ low: 1000000, high: 1000000 });

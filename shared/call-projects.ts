@@ -448,8 +448,9 @@ export interface ReviewScreen {
   lined: Lined;
 }
 
-const brl = (n: number) => `R$ ${Math.round(n).toLocaleString('pt-BR')}`;
 export type Lang = 'pt' | 'en';
+/** An amount as the reader's language writes it: R$ 200.000 in Portuguese, R$ 200,000 in English. */
+export const brl = (n: number, lang: Lang) => `R$ ${Math.round(n).toLocaleString(lang === 'en' ? 'en-US' : 'pt-BR')}`;
 /** The platform's solution in the language of the screen. What the files or a model wrote stays as written. */
 export const solutionName = (p: { solutionId: string | null; solutionLabel: string | null } | null | undefined, lang: Lang): string | null =>
   !p?.solutionLabel ? null : lang === 'en' ? (p.solutionId && getSolution(p.solutionId)?.en.label) || p.solutionLabel : p.solutionLabel;
@@ -476,7 +477,7 @@ export function inventsNumber(text: string, l: Lined): boolean {
 /** The summary when the model's is missing or fails the check: plain, from the facts alone. */
 export function plainSummary(l: Lined, lang: Lang = 'pt'): string {
   const p = l.project; const org = l.platform?.orgName ?? p.organisation.name;
-  const total = p.totals.length ? ` (${Array.from(new Set(p.totals.map(t => brl(t.amount)))).join(lang === 'en' ? ' or ' : ' ou ')})` : '';
+  const total = p.totals.length ? ` (${Array.from(new Set(p.totals.map(t => brl(t.amount, lang)))).join(lang === 'en' ? ' or ' : ' ou ')})` : '';
   if (lang === 'en') {
     const planned = solutionName(l.platform, 'en')?.toLowerCase();
     if (l.relation === 'overlap') return `${org} planned ${planned} on the platform. The application includes “${l.overlap!.name}” inside “${p.title}”${total}.`;

@@ -161,6 +161,9 @@ test.describe("a call's files — from upload to what the answers add up to", ()
     await page.getByTestId('call-checks').locator('> summary').click();
     await expect(page.getByTestId('call-pending').first()).toContainText('waiting for the organisation');
     await expect(page.getByTestId('call-outcome')).not.toContainText(/organização|conferido|em aberto|Pedido ao/);
+    // Amounts too: R$ 1,000 here, R$ 1.000 in Portuguese.
+    await expect(page.getByTestId('call-outcome-totals')).toContainText(/R\$ \d{1,3}(,\d{3})+/);
+    await expect(page.getByTestId('call-outcome-totals')).not.toContainText(/R\$ \d{1,3}\.\d{3}/);
     await page.getByTestId('call-review-open').click();
     await page.getByTestId('call-review-next').click();
     await expect(page.getByTestId('call-review-question')).toContainText('Does the Fundo Teste project go into');
