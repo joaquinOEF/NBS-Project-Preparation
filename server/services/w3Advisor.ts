@@ -57,7 +57,8 @@ import { fundingMatches, FUNDING_CAVEAT, PHILANTHROPIC_VS_COMMERCIAL } from '@sh
  * questions matter for this organisation, what a funder will push back on) is
  * exactly the kind that gets better with a stronger model.
  */
-const ADVISOR_MODEL = process.env.CBO_ADVISOR_MODEL || '';
+// Sonnet 5.6 at low effort: the same 13 of 13 on scripts/w3-grounding-audit.ts as Sonnet 4.6, in about half the time (28 Dec 2026).
+const ADVISOR_MODEL = process.env.CBO_ADVISOR_MODEL || 'claude-sonnet-5-6';
 // ⚠️ The cap is NOT here any more. It lives with the measurement that justifies
 // it, in shared/model-pass-budgets.ts — this file shipped with 25 s against a
 // ~29 s call, so every session ran with no drafts, no chosen questions and no
@@ -448,7 +449,7 @@ export async function adviseW3(input: AdvisorInput): Promise<{ advice: W3Advice;
             { role: 'system', content: SYSTEM },
             { role: 'user', content: buildUserContent(input) },
           ],
-          config: { ...(ADVISOR_MODEL ? { model: ADVISOR_MODEL } : {}), reasoningEffort: 'medium', maxCompletionTokens: 4096 },
+          config: { model: ADVISOR_MODEL, reasoningEffort: 'low', maxCompletionTokens: 12_000 },
         },
         AdviceSchema,
         'w3_advice',

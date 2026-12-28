@@ -28,7 +28,7 @@ import { ALL_SOLUTIONS, NOTE_STANCES, CONVERSATION_SOURCE, studyEvidenceIn, type
 import { COMPLETABLE_STUDIES } from '@shared/w3-dossier';
 import { parseSpokenArea } from '@shared/w3-area-speech';
 
-const READER_MODEL = process.env.CBO_ADVISOR_MODEL || '';
+const READER_MODEL = process.env.CBO_ADVISOR_MODEL || 'claude-sonnet-5-6'; // measured with the advisor (w3Advisor.ts)
 const MAX_NOTES = 16;
 
 // Loose on purpose (strings, not enums, no .max): this is a single forced tool
@@ -228,7 +228,7 @@ async function readOne(doc: { filename: string; fullText?: string | null; purpos
           // written costs time — the slowest file sets the wall clock.
           { role: 'user', content: [{ type: 'input_text', text: `${buildReaderPrompt({ docs: [doc], site })}\n\n# NESTE ARQUIVO\nNo máximo ${PER_FILE_NOTES} notas e 2 medidas — as que mais mudam a leitura (o que é contra uma solução e um estudo já feito vêm primeiro).` }] },
         ],
-        config: { ...(READER_MODEL ? { model: READER_MODEL } : {}), reasoningEffort: 'medium', maxCompletionTokens: 3000 },
+        config: { model: READER_MODEL, reasoningEffort: 'low', maxCompletionTokens: 9000 },
       },
       NotesSchema,
       'w3_document_notes',

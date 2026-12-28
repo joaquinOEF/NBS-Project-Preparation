@@ -98,7 +98,9 @@ export async function createStructured<T>(
 ): Promise<T> {
   const provider = structuredProvider();
   if (provider === 'openai') {
-    return createStructuredResponse(params as any, schema, schemaName);
+    // A pass names the Claude model it was measured on; the other provider has its own default.
+    const { model, ...config } = params.config ?? {};
+    return createStructuredResponse({ ...params, config: model?.startsWith('claude') ? config : params.config } as any, schema, schemaName);
   }
   if (provider !== 'anthropic') throw new Error('no model provider configured');
 
