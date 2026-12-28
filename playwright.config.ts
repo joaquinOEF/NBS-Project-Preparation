@@ -28,6 +28,12 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   use: {
     baseURL,
+    // No outside sites: fonts, map backgrounds and Replit's banner cost a fifth
+    // of the browser tests' time, and a slow day there failed tests here.
+    launchOptions: isRemote ? {} : { args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1'] },
+    // The chips' double-tap guard is a second per answer. Shortened here; its own
+    // spec (cbo-chip-tap-guard) runs with the real one.
+    storageState: { cookies: [], origins: [{ origin: baseURL, localStorage: [{ name: 'e2e-chip-guard', value: '0.1' }] }] },
     // trace = a scrubbable DOM/network timeline of the run; viewable in the
     // HTML report. Cheap default (first retry only); E2E_TRACE=on records every
     // test. Video likewise: failures only by default, every test with

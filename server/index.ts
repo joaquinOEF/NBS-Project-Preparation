@@ -77,6 +77,10 @@ app.use((req, res, next) => {
   // this serves both the API and the client.
   // It is the only port that is not firewalled.
   const port = parseInt(process.env.PORT || '5000', 10);
+  // Node closes an idle connection after 5 s, and a client reusing it at that
+  // moment gets ECONNRESET: seen in the e2e suite. Longer than a proxy's 60 s.
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 70_000;
   server.listen(
     {
       port,
