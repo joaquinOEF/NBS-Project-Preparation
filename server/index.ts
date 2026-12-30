@@ -3,6 +3,7 @@ import express, { type Request, Response, NextFunction } from 'express';
 import cookieParser from 'cookie-parser';
 import { registerRoutes } from './routes';
 import { setupVite, serveStatic, log } from './vite';
+import { compressAnswers } from './compress';
 import { autoSeedKnowledgeBase } from './services/knowledgeService';
 
 /** The commit this process is running, best-effort. Absent in a build with no
@@ -18,6 +19,7 @@ function buildStamp(): string {
 
 
 const app = express();
+app.use(compressAnswers);
 app.use(express.json({ limit: '5mb' }));
 app.use(express.urlencoded({ extended: false, limit: '5mb' }));
 app.use(cookieParser());

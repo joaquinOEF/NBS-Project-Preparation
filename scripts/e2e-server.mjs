@@ -19,7 +19,7 @@ const env = { ...process.env };
 
 /** Everything the browser's bundle is made from: committed, changed and new files alike. */
 function fingerprint() {
-  const inputs = ['client', 'shared', 'attached_assets', 'vite.config.ts', 'tailwind.config.ts', 'postcss.config.js', 'package-lock.json'];
+  const inputs = ['client', 'shared', 'attached_assets', 'vite.config.ts', 'scripts/precompress.ts', 'tailwind.config.ts', 'postcss.config.js', 'package-lock.json'];
   const list = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', ...inputs], { cwd: root, maxBuffer: 64 << 20 }).toString().split('\0').filter(Boolean).sort();
   const h = createHash('sha256');
   for (const f of list) {
@@ -40,7 +40,7 @@ if (env.E2E_DEV !== '1') {
   if (!fs.existsSync(path.join(dir, 'index.html'))) {
     // Built aside and moved into place: two runs starting together never read half a build.
     const tmp = `${dir}.${process.pid}`;
-    const r = spawnSync(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), 'build', '--outDir', tmp, '--emptyOutDir', '--logLevel', 'warn'], { cwd: root, stdio: 'inherit', env: { ...env, NODE_ENV: 'production' } });
+    const r = spawnSync(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), 'build', '--outDir', tmp, '--emptyOutDir', '--logLevel', 'warn'], { cwd: root, stdio: 'inherit', env: { ...env, NODE_ENV: 'production', E2E_BUILD: '1' } });
     if (r.status !== 0) { fs.rmSync(tmp, { recursive: true, force: true }); process.exit(r.status ?? 1); }
     try { fs.renameSync(tmp, dir); } catch { fs.rmSync(tmp, { recursive: true, force: true }); }
   }
