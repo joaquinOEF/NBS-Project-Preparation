@@ -80,8 +80,16 @@ jobs:
 
       # Safari's engine too: the workshop 2 walks run on it, as the phones do.
       - name: Install the browsers
-        # The download sometimes hangs for good (three times on 30 Dec 2026): cut it and ask again.
-        run: for i in 1 2 3; do timeout 150 npx playwright install --with-deps --only-shell chromium webkit && exit 0; done; exit 1
+        # Installing the system packages sometimes hangs for good (four times on 30 Dec 2026).
+        # Cut it, end the apt-get left holding the lock, and ask again.
+        run: |
+          for i in 1 2 3; do
+            timeout 150 npx playwright install --with-deps --only-shell chromium webkit && exit 0
+            sudo pkill -9 -x apt-get || true
+            sleep 2
+            sudo dpkg --configure -a || true
+          done
+          exit 1
 
       - name: Run
         run: npm run test:e2e -- --shard=${{ matrix.part }}/4
