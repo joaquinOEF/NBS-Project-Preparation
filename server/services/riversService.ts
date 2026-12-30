@@ -1,3 +1,4 @@
+import osmtogeojson from 'osmtogeojson';
 import { GeoBounds, RiverData } from '../../shared/geospatial-schema';
 import { LayerResult } from './geospatialService';
 import * as turf from '@turf/turf';
@@ -37,7 +38,6 @@ export async function getRiversFromOSM(
     }
 
     const osmData = await response.json();
-    const osmtogeojson = require('osmtogeojson');
     const geoJson = osmtogeojson(osmData);
 
     const { totalLengthKm, majorRivers } = analyzeRivers(geoJson);

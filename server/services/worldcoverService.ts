@@ -1,3 +1,4 @@
+import osmtogeojson from 'osmtogeojson';
 import * as fs from 'fs';
 import * as path from 'path';
 import { GeoBounds, LandcoverData } from '../../shared/geospatial-schema';
@@ -67,7 +68,6 @@ export async function getLandcoverDataFromOSM(
     }
 
     const osmData = await response.json();
-    const osmtogeojson = require('osmtogeojson');
     const geoJson = osmtogeojson(osmData);
 
     const classes = categorizeLandcover(geoJson);
