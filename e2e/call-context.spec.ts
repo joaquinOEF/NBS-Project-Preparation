@@ -25,7 +25,7 @@ const call = (answers: CallInput['answers']): CallInput => ({
   projects: [
     project('aurora', 'Associação Aurora', {
       totals: [{ amount: 800000, source: src() }, { amount: 900000, source: src() }],
-      items: [item('Jardim de chuva no pátio', 'sbn', 95000, 'jardins-de-chuva'), item('Telhado verde piloto', 'sbn', 25000, 'teto-verde'), item('Caminhão', 'equipamento', 250000)],
+      items: [item('Jardim de chuva no pátio', 'sbn', 95000, 'jardins-de-chuva'), item('Telhado verde piloto', 'sbn', 25000, 'teto-verde'), item('Caminhão', 'outro', 250000)],
       land: { value: 'O terreno pertence à família da coordenadora Fulana', source: src('ainda não há documento de uso') },
     }),
     project('beira', 'Coletivo Beira-Rio', { items: [item('Telhado verde da sede', 'sbn', 30000, 'teto-verde')] }),

@@ -13,7 +13,7 @@ import { createEmptyCboState } from '../shared/cbo-schema';
 const org = (id: string, over: Partial<PortfolioOrg>): PortfolioOrg => ({
   memberId: id, orgName: id.toUpperCase(), bairro: 'Floresta', lat: -30.02, lng: -51.20, families: ['flood'],
   solutionId: 'jardins-de-chuva', solutionLabel: 'Jardins de chuva', familiaId: 'aguas-pluviais',
-  budget: { low: 40000, high: 70000 }, horizon: 'agora', horizonWhy: [], gaps: 0, visited: true, ...over,
+  budget: { low: 40000, high: 70000 }, horizon: 'agora', horizonWhy: [], gaps: 0, visited: true, sizeMeasured: false, ...over,
 });
 // Two places in Floresta (water), two on the Morro da Cruz slope (~6 km away), one heat org near the first two.
 const ORGS = [

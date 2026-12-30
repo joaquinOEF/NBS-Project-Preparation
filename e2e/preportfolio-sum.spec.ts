@@ -23,7 +23,7 @@ const record = (sol: string, areaM2: number, extra: Record<string, string> = {})
 
 test('a priced study is inside the sum; upkeep without a figure is named outside', () => {
   const wall = record('muro-de-arrimo-verde', 160);
-  const note = buildPrenote(prenoteInputFromSections(wall.sections as any, 'pt'));
+  const note = buildPrenote(prenoteInputFromSections(wall.sections as any));
   // 160 m² × R$ 200–300 + the geotechnical study (CYPE, R$ 820–5.125).
   expect(note.total).toEqual({ low: 32820, high: 53125 });
   const o = portfolioOrg('p', 'Periferia Feminista', wall.sections);
@@ -40,7 +40,7 @@ test('the cover says what the sum includes and names what it leaves out', () => 
     cohortName: 'Rede SCbN',
     groups: [{ memberIds: ['a', 'b'] } as any],
     orgs,
-    prenotes: new Map([['a', buildPrenote(prenoteInputFromSections(a.sections as any, 'pt'))], ['b', buildPrenote(prenoteInputFromSections(b.sections as any, 'pt'))]]),
+    prenotes: new Map([['a', buildPrenote(prenoteInputFromSections(a.sections as any))], ['b', buildPrenote(prenoteInputFromSections(b.sections as any))]]),
   });
   expect(html).toContain('<strong>O que a soma inclui:</strong> a obra, ao preço de referência de cada ficha, e os estudos que têm preço publicado.');
   for (const x of ALWAYS_OUTSIDE_PT) expect(html).toContain(x);
