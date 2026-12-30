@@ -3,14 +3,17 @@
 // error alert with a subtle shake on failure, and a clear loading state.
 
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useLocation } from 'wouter';
 import { motion, AnimatePresence, useAnimationControls } from 'framer-motion';
 import { AlertCircle, Loader2, Network } from 'lucide-react';
 import { Card, CardContent } from '@/core/components/ui/card';
 import { Button } from '@/core/components/ui/button';
 import { Input } from '@/core/components/ui/input';
+import { LanguageSwitcher } from '@/core/components/i18n/language-switcher';
 
 export default function CoordinatorLoginPage() {
+  const { t } = useTranslation();
   const [, navigate] = useLocation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -38,10 +41,10 @@ export default function CoordinatorLoginPage() {
       if (res.ok) { navigate('/orchestrator'); return; }
       const data = await res.json().catch(() => ({}));
       fail(data?.error === 'invalid email or password'
-        ? 'That email and password don’t match. Check them and try again.'
-        : 'Something went wrong signing in. Please try again.');
+        ? t('coordinatorLogin.wrong')
+        : t('coordinatorLogin.failed'));
     } catch {
-      fail('Couldn’t reach the server. Check your connection and try again.');
+      fail(t('coordinatorLogin.offline'));
     } finally {
       setBusy(false);
     }
@@ -54,7 +57,8 @@ export default function CoordinatorLoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-b from-emerald-50/60 to-muted/40 dark:from-emerald-950/20 dark:to-background p-4">
+    <div className="relative min-h-screen flex items-center justify-center bg-gradient-to-b from-emerald-50/60 to-muted/40 dark:from-emerald-950/20 dark:to-background p-4">
+      <div className="absolute right-4 top-4"><LanguageSwitcher variant="plain" /></div>
       <motion.div
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
@@ -67,23 +71,23 @@ export default function CoordinatorLoginPage() {
               <div className="flex items-center justify-center w-11 h-11 rounded-xl bg-emerald-100 dark:bg-emerald-900/40 mb-4">
                 <Network className="w-5 h-5 text-emerald-700 dark:text-emerald-300" />
               </div>
-              <h1 className="text-xl font-semibold tracking-tight">Coordinator sign in</h1>
+              <h1 className="text-xl font-semibold tracking-tight">{t('coordinatorLogin.title')}</h1>
               <p className="text-sm text-muted-foreground mt-1 mb-5">
-                Use the email and password the OEF team gave you.
+                {t('coordinatorLogin.lead')}
               </p>
 
               <form onSubmit={submit} className="space-y-3" noValidate>
                 <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-muted-foreground" htmlFor="coord-email">Email</label>
+                  <label className="text-xs font-medium text-muted-foreground" htmlFor="coord-email">{t('coordinatorLogin.email')}</label>
                   <Input
                     id="coord-email" type="email" autoComplete="username" required
-                    placeholder="you@organization.org"
+                    placeholder={t('coordinatorLogin.emailPlaceholder')}
                     value={email} onChange={onEdit(setEmail)} disabled={busy}
                     aria-invalid={!!error}
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-muted-foreground" htmlFor="coord-password">Password</label>
+                  <label className="text-xs font-medium text-muted-foreground" htmlFor="coord-password">{t('coordinatorLogin.password')}</label>
                   <Input
                     id="coord-password" type="password" autoComplete="current-password" required
                     placeholder="••••••••"
@@ -113,7 +117,7 @@ export default function CoordinatorLoginPage() {
                   className="w-full bg-emerald-600 hover:bg-emerald-700 mt-1"
                   disabled={busy || !email || !password}
                 >
-                  {busy ? (<><Loader2 className="w-4 h-4 mr-2 animate-spin" />Signing in…</>) : 'Sign in'}
+                  {busy ? (<><Loader2 className="w-4 h-4 mr-2 animate-spin" />{t('coordinatorLogin.signingIn')}</>) : t('coordinatorLogin.signIn')}
                 </Button>
               </form>
             </CardContent>

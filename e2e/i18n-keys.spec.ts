@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
+import { readableMapAnswer } from '../client/src/core/lib/map-answer';
+import { serverErrorKey } from '../client/src/core/lib/server-errors';
 
 // Every t('a.b.c') the client calls exists in BOTH locale files.
 //
@@ -51,5 +53,39 @@ test.describe('i18n — every key in both languages', () => {
       const clash = calls().filter(c => c.key.split('.').some((_, i, a) => i < a.length - 1 && strings.has(a.slice(0, i + 1).join('.'))));
       expect(clash.map(c => c.key), lang).toEqual([]);
     }
+  });
+
+  // Found on screen on 30 Dec 2026, all of them past the key check above:
+  // "Não foi possível abrir ${workshop.name}", "This can\\'t be undone", "Convidar
+  // CBO", "Inbox da coordenação", "organisation" beside "organization".
+  const flat = (o: any, p = ''): Array<[string, string]> => Object.entries(o).flatMap(([k, v]) => typeof v === 'string' ? [[p + k, v] as [string, string]] : flat(v, `${p}${k}.`));
+  const NOT_FOR_PEOPLE: Record<string, RegExp> = {
+    pt: /\$\{|\\'|\bCBOs?\b|\bOBCs?\b|\bcoortes?\b|\bcohort\b(?!\}\})|\binbox\b|\bsnapshot\b|\bNBS\b(?! Project Builder)/i,
+    en: /\$\{|\\'|\bCBOs?\b|organization|neighborhood/i,
+  };
+  for (const lang of ['pt', 'en'] as const) {
+    test(`${lang}.json has no code, no internal words and one spelling`, () => {
+      expect(flat(load(lang)).filter(([, v]) => NOT_FOR_PEOPLE[lang].test(v)).map(([k, v]) => `${k}: ${v}`)).toEqual([]);
+    });
+  }
+
+  test('both languages fill the same blanks', () => {
+    const blanks = (v: string) => Array.from(new Set(Array.from(v.matchAll(/\{\{\s*([\w.]+)/g)).map(m => m[1]))).sort().join(',');
+    const en = new Map(flat(load('en')));
+    expect(flat(load('pt')).filter(([k, v]) => en.has(k) && blanks(en.get(k)!) !== blanks(v)).map(([k]) => k)).toEqual([]);
+  });
+
+  test('a saved map answer reads as a sentence, not as data', () => {
+    const raw = 'Map selection (composite mode):\n- [zone] Bairro Exemplo: FLOOD_HEAT risk, intervention: cooling network, area: 1.9 km², pop: 14,972, at (-30.0198, -51.2115)\n- [custom] Área desenhada (5 vertices) (drawn area) at (-30.01, -51.2) · 120 m²\nTotal: 2 assets, 0 sampled points';
+    expect(readableMapAnswer(raw, 'pt')).toBe('No mapa: Bairro Exemplo · Área desenhada');
+    expect(readableMapAnswer(raw, 'en')).toBe('On the map: Bairro Exemplo · Drawn area');
+    expect(readableMapAnswer('Moramos perto do arroio', 'pt')).toBeNull();
+  });
+
+  test('a refusal of the server reaches people as a sentence in both languages', () => {
+    for (const raw of ['only an admin can create cohorts', 'member has no linked session yet', 'HTTP 500', undefined]) {
+      for (const lang of ['pt', 'en'] as const) expect(has(load(lang), serverErrorKey(raw)), `${lang}: ${raw}`).toBe(true);
+    }
+    expect(serverErrorKey('only an admin can create cohorts')).toBe('serverErrors.adminOnly');
   });
 });

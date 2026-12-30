@@ -443,3 +443,14 @@ export function orderShowcaseCardsFor(
     families.includes(c.hazard) ? 0 : c.hazard === 'mixed' ? 1 : 2;
   return [...cards].sort((a, b) => rank(a) - rank(b));
 }
+
+/** The credit line as people read it. The licence codes (CC-BY…) are the same in both languages. */
+const LICENSE_PT: Record<string, string> = {
+  "Partner's own site — attribution given, permission to confirm": 'Site do parceiro — com crédito, autorização a confirmar',
+  'Prefeitura source — terms not stated, attribution given': 'Fonte: prefeitura — com crédito, sem termos de uso publicados',
+  'Community blog — attribution given, permission to confirm': 'Blog da comunidade — com crédito, autorização a confirmar',
+  'Shared for the COUGAR pilot — attribution given': 'Cedida para o piloto COUGAR — com crédito',
+  'Attribution (PMPA)': 'Com crédito (PMPA)',
+  'CC-BY (Agência Brasil standing licence)': 'CC-BY (licença da Agência Brasil)',
+};
+export const showcaseLicense = (license: string, lang: 'pt' | 'en') => (lang === 'pt' && LICENSE_PT[license]) || license;

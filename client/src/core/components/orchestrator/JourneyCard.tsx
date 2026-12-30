@@ -37,7 +37,9 @@ export interface JourneyCardData {
     unblockedBy: string | null;
     gapCount: number;
     gaps?: string[];
-    visit: { solutionId: string; summary: string } | null;
+    gapsEn?: string[];
+    unblockedByEn?: string | null;
+    visit: { solutionId: string; summary: string; summaryEn?: string } | null;
     tests?: Array<{ id: string; reaction: string | null }>;
     closed?: { e2: boolean; e3: boolean; e4: boolean };
     /** A solution tested in Encontro 3 and reacted to — Encontro 3 done in substance. */
@@ -114,10 +116,11 @@ export function nextStepOf(p: Pick<JourneyCardData, 'phase' | 'w3'> & { hasPlace
   if (!p.w3.visit && !c.e4) return { actor: 'coordination', who: 'visit', tone: 'amber', isVisit: true, text: { pt: 'Registrar a visita técnica', en: 'Record the technical visit' } };
   if (!c.e4) return { actor: 'organisation', who: 'org', tone: 'stone', text: { pt: 'Fazer o Encontro 4 — a proposta inicial', en: 'Do Encontro 4 — the initial proposal' } };
   const st = p.w3.state;
-  if (st === 'needs_site') return { actor: 'organisation', who: 'org', tone: 'stone', text: { pt: cap(p.w3.unblockedBy ?? 'marcar o lugar'), en: cap(p.w3.unblockedBy ?? 'mark the place') } };
+  if (st === 'needs_site') return { actor: 'organisation', who: 'org', tone: 'stone', text: { pt: cap(p.w3.unblockedBy ?? 'marcar o lugar'), en: cap(p.w3.unblockedByEn ?? 'mark the place') } };
   if (st === 'needs_permission' || st === 'needs_study') {
     const what = cap(p.w3.unblockedBy ?? (st === 'needs_study' ? 'um estudo técnico' : 'uma autorização'));
-    return { actor: 'coordination', who: 'coord', tone: st === 'needs_study' ? 'sky' : 'amber', text: { pt: what, en: what } };
+    const whatEn = cap(p.w3.unblockedByEn ?? (st === 'needs_study' ? 'a technical study' : 'an authorisation'));
+    return { actor: 'coordination', who: 'coord', tone: st === 'needs_study' ? 'sky' : 'amber', text: { pt: what, en: whatEn } };
   }
   return { actor: 'ready', who: 'none', tone: 'emerald', text: { pt: 'Pronta para o pré-portfólio', en: 'Ready for the pre-portfolio' } };
 }
@@ -286,7 +289,7 @@ export function JourneyCard({
             )}
             {p.w3.visit && (
               <button type="button" className="hover:text-foreground" onClick={e => { e.stopPropagation(); onOpenTab('visita'); }} data-testid={`w3-visit-${p.id}`}
-                title={t('orchestrator.w3.visitTitle', { defaultValue: 'Indicada na visita técnica: {{what}}', what: p.w3.visit.summary }) as string}>
+                title={t('orchestrator.w3.visitTitle', { defaultValue: 'Indicada na visita técnica: {{what}}', what: (!pt && p.w3.visit.summaryEn) || p.w3.visit.summary }) as string}>
                 {t('orchestrator.w3.visitDone', { defaultValue: 'Visit ✓ {{what}}', what: label(p.w3.visit.solutionId) })}
               </button>
             )}
@@ -294,7 +297,7 @@ export function JourneyCard({
               // ⚠️ "3 em aberto" read as nothing (Aline, 10 Nov 2026): it is the
               // comparison's points still to resolve — named, and listed on hover.
               <span data-testid={`w3-gaps-${p.id}`} className="cursor-help underline decoration-dotted underline-offset-2"
-                title={[t('orchestrator.w3.gapsTitle', { defaultValue: 'Pontos que a comparação do Encontro 3 deixou para resolver antes de orçar:' }) as string, ...(p.w3.gaps ?? []).map(g => `• ${g}`)].join('\n')}>
+                title={[t('orchestrator.w3.gapsTitle', { defaultValue: 'Pontos que a comparação do Encontro 3 deixou para resolver antes de orçar:' }) as string, ...((!pt && p.w3.gapsEn) || p.w3.gaps || []).map(g => `• ${g}`)].join('\n')}>
                 {t('orchestrator.w3.gaps', { defaultValue: '{{count}} pontos a resolver', count: p.w3.gapCount, n: p.w3.gapCount })}
               </span>
             )}

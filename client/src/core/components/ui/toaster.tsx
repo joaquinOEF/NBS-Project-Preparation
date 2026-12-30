@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useToast } from '@/core/hooks/use-toast';
 import {
   Toast,
@@ -10,6 +11,7 @@ import {
 
 export function Toaster() {
   const { toasts } = useToast();
+  const { t } = useTranslation();
 
   return (
     <ToastProvider>
@@ -27,7 +29,7 @@ export function Toaster() {
           </Toast>
         );
       })}
-      <ToastViewport />
+      <ToastViewport label={`${t('common.notifications')} ({hotkey})`} />
     </ToastProvider>
   );
 }

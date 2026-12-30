@@ -6,6 +6,7 @@ import {
   DialogHeader, DialogTitle,
 } from '@/core/components/ui/dialog';
 import { Button } from '@/core/components/ui/button';
+import { serverErrorText } from '@/core/lib/server-errors';
 import { Input } from '@/core/components/ui/input';
 
 // ---------------------------------------------------------------------------
@@ -217,7 +218,7 @@ export function ProvisionCohortDialog({
         language,
       });
       if (res.ok) onOpenChange(false);
-      else setError(res.error ?? 'Could not create cohort');
+      else setError(serverErrorText(t, res.error));
     } finally {
       setBusy(false);
     }
@@ -562,7 +563,7 @@ export function InviteCboDialog({
                       })
                     : t('orchestrator.cohort.bulkParsedCount', {
                         defaultValue: '{{n}} ready to invite',
-                        n: parsed.length,
+                        n: parsed.length, count: parsed.length,
                       })}
                 </span>
                 {parsed.length > 0 && !bulkProgress && (
@@ -654,7 +655,7 @@ export function BulkInviteSummaryDialog({
             <Send className="w-4 h-4" />
             {t('orchestrator.cohort.bulkSummaryTitle', {
               defaultValue: '{{n}} invitations ready',
-              n: invitations.length,
+              n: invitations.length, count: invitations.length,
             })}
           </DialogTitle>
           <DialogDescription>
@@ -1073,7 +1074,7 @@ export function ImportOrgDialog({
         docs: Array.isArray(o?.docs) ? o.docs.length : 0,
       };
     } catch (e: any) {
-      return { ok: false as const, error: String(e?.message ?? e) };
+      return { ok: false as const, error: serverErrorText(t, e?.message ?? e) };
     }
   }, [text]);
 
