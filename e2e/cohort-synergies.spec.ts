@@ -16,7 +16,7 @@ const m = (over: Partial<SynergyMember> & { id: string; orgName: string }): Syne
   familias: [], solutions: [], roles: [], priorCollaboration: null, priorCollaborationDetail: null,
   nbsExperience: null, fundingScale: null, biggestBudget: null, maturityScore: 0, verdict: null,
   studyNeeds: [], bodies: [], docCount: 0, started: true,
-  ownWords: { story: null, whyHere: null, baseline: null }, docs: [], correctionsPt: null,
+  ownWords: { story: null, whyHere: null, baseline: null }, docs: [], correctionsPt: null, approvalInstruments: [],
   ...over,
 });
 
@@ -165,7 +165,7 @@ test.describe('the maintenance question matches how the thing gets built', () =>
     askCopyFor(
       E3_QUESTIONNAIRE,
       'who_maintains',
-      sectionsFieldReader({ intervention_type: { fields: { construction_model: { value: model } } } } as any),
+      sectionsFieldReader({ intervention_type: { fields: { construction_model: { value: model } } } } as any, E3_QUESTIONNAIRE.sectionId),
       'pt',
     );
 

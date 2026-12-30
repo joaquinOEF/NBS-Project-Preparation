@@ -34,7 +34,7 @@ const DOCS = [
   { filename: 'quebrado.pdf', fullText: "[Couldn't read quebrado.pdf: it may be corrupt]" },
 ];
 
-const raw = (over: Partial<DocumentNote> & { stance?: any }) => ({
+const raw = (over: Partial<Omit<DocumentNote, 'stance'>> & { stance?: string }) => ({
   solutionId: 'pavimentos-permeaveis', stance: 'contra',
   textPt: 'O relatório da visita técnica desaconselha pavimento permeável no pátio.',
   textEn: 'The technical visit report advises against permeable paving in the yard.',

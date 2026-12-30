@@ -2016,7 +2016,7 @@ export async function* streamAgentResponse(
       const effort = context.reasoningEffort || "low";
       const response = await openai.responses.create({
         model: "gpt-5.2",
-        input: messages.map(m => ({ role: m.role, content: m.content })),
+        input: messages.map(m => ({ role: m.role, content: m.content })) as any,
         max_output_tokens: 4096,
         reasoning: { effort: effort as any },
         tools,
@@ -2085,7 +2085,7 @@ export async function getAgentResponse(
 
   const response = await openai.responses.create({
     model: "gpt-5.2",
-    input: messages.map(m => ({ role: m.role, content: m.content })),
+    input: messages.map(m => ({ role: m.role, content: m.content })) as any,
     max_output_tokens: 4096,
     reasoning: { effort: "low" as any },
     tools: AGENT_TOOLS.map(tool => ({

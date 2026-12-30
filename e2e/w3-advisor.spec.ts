@@ -102,7 +102,7 @@ test.describe('the advisor never blocks and never decides', () => {
     try {
       const { advice, reason } = await adviseW3({
         state: { sections: {} } as any, orgName: 'Teste', messages: [], docs: [], photos: [],
-        questionCtx: { solutions: [], familias: [], tenure: '', currentUse: '', siteName: '', worry: '', areaM2: 0, hasFundingHistory: false, needsStudy: false },
+        questionCtx: { solutions: [], familias: [], tenure: '', currentUse: '', siteName: '', worry: '', areaM2: 0, siteStory: '', hasFundingHistory: false, needsStudy: false },
         cohort: [],
       });
       expect(advice).toEqual(EMPTY_ADVICE);

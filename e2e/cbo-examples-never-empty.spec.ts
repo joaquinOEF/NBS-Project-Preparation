@@ -47,7 +47,7 @@ function resolveExampleCards(args: {
 test.describe('CBO examples strip — never renders nothing', () => {
   test('every type × hazard combination resolves to at least one card', () => {
     const empties: string[] = [];
-    for (const t of NBS_INTERVENTION_TYPES as any[]) {
+    for (const t of NBS_INTERVENTION_TYPES as readonly any[]) {
       for (const h of HAZARDS) {
         // What the RAW filter does — recorded, not asserted; 7 of 18 are empty
         // today and that is exactly why the widening exists.
@@ -67,7 +67,7 @@ test.describe('CBO examples strip — never renders nothing', () => {
   });
 
   test('a type with no showcase cards still shows examples', () => {
-    const orphan = (NBS_INTERVENTION_TYPES as any[])
+    const orphan = (NBS_INTERVENTION_TYPES as readonly any[])
       .map(t => t.id)
       .find(id => filterShowcaseCards({ typeRefs: [id] }).length === 0);
     // green-roofs-walls today. If this becomes undefined every type has a case,

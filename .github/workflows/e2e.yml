@@ -20,6 +20,20 @@ permissions:
   contents: read
 
 jobs:
+  quick:
+    name: types and quick tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check
+      - run: npm run test:quick
+
   suite:
     name: suite ${{ matrix.part }} of 4
     runs-on: ubuntu-latest
