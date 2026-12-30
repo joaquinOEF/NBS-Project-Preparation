@@ -80,7 +80,8 @@ jobs:
 
       # Safari's engine too: the workshop 2 walks run on it, as the phones do.
       - name: Install the browsers
-        run: npx playwright install --with-deps --only-shell chromium webkit
+        # The download sometimes hangs for good (three times on 30 Dec 2026): cut it and ask again.
+        run: for i in 1 2 3; do timeout 150 npx playwright install --with-deps --only-shell chromium webkit && exit 0; done; exit 1
 
       - name: Run
         run: npm run test:e2e -- --shard=${{ matrix.part }}/4
