@@ -32,7 +32,7 @@ export function siteClimateTriggers(site: Record<string, string | undefined>, ce
   if (!pt) return null;
   let below2024 = false, inSgbSector = false;
   try {
-    below2024 = siteFacts(pt.lat, pt.lng).some(f => f.layerId === 'cotas-inundacao' && Number(f.props?.contourmax) <= PEAK_2024_CM);
+    below2024 = siteFacts(pt.lat, pt.lng, 'cotas-inundacao').some(f => f.layerId === 'cotas-inundacao' && Number(f.props?.contourmax) <= PEAK_2024_CM);
     inSgbSector = officialHazardFactsAt(pt.lat, pt.lng).some(f => f.kind === 'sgb-setor');
   } catch (err) { console.warn('[city-climate] lookup failed:', (err as Error).message); }
   return { below2024, inSgbSector, incomeAround: census?.incomeMedian ?? null };

@@ -165,7 +165,7 @@ export function guaibaLineAt(lat: number, lng: number): { pt: string; en: string
 /** The lowest SMAMUS Guaíba contour (cm) holding the point, when the May 2024 flood reached it; else null. */
 export function guaiba2024CmAt(lat: number, lng: number): number | null {
   let facts: ReturnType<typeof siteFacts> = [];
-  try { facts = siteFacts(lat, lng); } catch { return null; }
+  try { facts = siteFacts(lat, lng, 'cotas-inundacao'); } catch { return null; }
   const cota = facts.find(f => f.layerId === 'cotas-inundacao');
   const cm = Number(cota?.props?.contourmax);
   return cota && Number.isFinite(cm) && cm <= GUAIBA_MAY_2024_CM ? cm : null;
