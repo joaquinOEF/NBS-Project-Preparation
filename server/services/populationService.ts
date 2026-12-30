@@ -1,3 +1,5 @@
+import osmtogeojson from 'osmtogeojson';
+import * as turf from '@turf/turf';
 import { GeoBounds, PopulationData } from '../../shared/geospatial-schema';
 import { LayerResult, calculateBboxArea } from './geospatialService';
 
@@ -35,7 +37,6 @@ export async function getPopulationFromOSM(
     }
 
     const osmData = await response.json();
-    const osmtogeojson = require('osmtogeojson');
     const geoJson = osmtogeojson(osmData);
 
     const areaKm2 = calculateBboxArea(bounds);
@@ -74,7 +75,6 @@ function estimatePopulation(
   bounds: GeoBounds,
   areaKm2: number
 ): { totalPopulation: number; densityPerSqKm: number } {
-  const turf = require('@turf/turf');
   const features = geoJson.features || [];
 
   let residentialArea = 0;

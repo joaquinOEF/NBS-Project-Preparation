@@ -1,3 +1,4 @@
+import osmtogeojson from 'osmtogeojson';
 import { GeoBounds, SurfaceWaterData } from '../../shared/geospatial-schema';
 import { LayerResult } from './geospatialService';
 
@@ -35,7 +36,6 @@ export async function getSurfaceWaterFromOSM(
     }
 
     const osmData = await response.json();
-    const osmtogeojson = require('osmtogeojson');
     const geoJson = osmtogeojson(osmData);
 
     const waterStats = analyzeWaterBodies(geoJson);

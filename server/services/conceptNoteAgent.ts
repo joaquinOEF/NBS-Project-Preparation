@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Response } from "express";
+import { chatRuntime, readKnowledgeFile } from "./agentRuntime";
 import {
   type ConceptNoteState,
   type ConceptNoteEvent,
@@ -268,16 +269,10 @@ STOP and wait for the user's map selection after calling this tool.`,
       file: z.string().describe("File name, e.g. 'urban-forests.md', 'climate-risks.md', 'disaster-history-and-climate-justice.md' (disasters already lived and who lives in the risk areas)"),
     },
     async (args: any) => {
-      const fs = require('fs');
-      const pathMod = require('path');
-      const filePath = pathMod.join(process.cwd(), 'knowledge', args.folder, args.file);
-      try {
-        const content = fs.readFileSync(filePath, 'utf-8');
-        const body = content.replace(/^---[\s\S]*?---\s*/, ''); // strip frontmatter
-        return { content: [{ type: "text" as const, text: body.length > 4000 ? body.slice(0, 4000) + '\n...(truncated)' : body }] };
-      } catch {
-        return { content: [{ type: "text" as const, text: `File not found: knowledge/${args.folder}/${args.file}` }], isError: true };
-      }
+      const text = readKnowledgeFile(args.folder, args.file);
+      return text === null
+        ? { content: [{ type: "text" as const, text: `File not found: knowledge/${args.folder}/${args.file}` }], isError: true }
+        : { content: [{ type: "text" as const, text }] };
     },
     { annotations: { readOnlyHint: true } }
   );
@@ -374,7 +369,6 @@ async function streamWithV2Session(
             model: "claude-opus-4-6",
             cwd: process.cwd(),
             allowedTools: [
-              "Read", "Glob", "Grep",
               "mcp__concept_note__update_section",
               "mcp__concept_note__flag_gap",
               "mcp__concept_note__set_phase",
@@ -463,8 +457,9 @@ User message: ${userMessage}`;
       prompt,
       options: {
         cwd: process.cwd(),
+        // Named: the SDK's own default is Sonnet 4.5, which is retired.
+        model: "claude-sonnet-4-6",
         allowedTools: [
-          "Read", "Glob", "Grep",
           "mcp__concept_note__update_section",
           "mcp__concept_note__flag_gap",
           "mcp__concept_note__set_phase",
@@ -476,6 +471,7 @@ User message: ${userMessage}`;
         // Fresh session each turn — no continue:true
         // Context comes from system prompt + state summary, not conversation history
         permissionMode: "bypassPermissions",
+        ...chatRuntime(),
       },
     })) {
       // Capture session for continue
@@ -593,12 +589,7 @@ function handleToolCall(noteId: string, toolName: string, input: any, pushEvent:
   if (!state) return "Error: note not found";
 
   if (toolName === "read_knowledge") {
-    const fs = require('fs');
-    const path = require('path');
-    try {
-      const content = fs.readFileSync(path.join(process.cwd(), 'knowledge', input.folder, input.file), 'utf-8');
-      return content.length > 4000 ? content.slice(0, 4000) + '\n...(truncated)' : content;
-    } catch { return `Error: file not found at knowledge/${input.folder}/${input.file}`; }
+    return readKnowledgeFile(input.folder, input.file) ?? `Error: file not found at knowledge/${input.folder}/${input.file}`;
   }
 
   if (toolName === "update_section") {
