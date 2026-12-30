@@ -2,7 +2,7 @@
 // STRUCTURED MODEL CALLS — Anthropic first, because that is the key we have
 // ============================================================================
 // The platform talks to organisations with Anthropic (the CBO agent runs on
-// claude-sonnet-4-6 through the Agent SDK). Every *structured* call — the W2
+// Claude Sonnet through the Agent SDK). Every *structured* call — the W2
 // família ranking, and then the W3 advisor and the synergy report — went
 // through the OpenAI client instead, because that is where
 // createStructuredResponse happened to live.
@@ -56,7 +56,7 @@ export function structuredProvider(): 'anthropic' | 'openai' | null {
   return null;
 }
 
-const ANTHROPIC_MODEL = process.env.CBO_STRUCTURED_MODEL || 'claude-sonnet-4-6';
+const ANTHROPIC_MODEL = process.env.CBO_STRUCTURED_MODEL || 'claude-sonnet-5-6';
 const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages';
 /** Models that refused a forced tool call in this process. */
 const UNFORCEABLE = new Set<string>();
@@ -201,6 +201,9 @@ export function reviveStringified(input: unknown): unknown {
   for (const [k, v] of Object.entries(out)) {
     if (typeof v !== 'string') continue;
     const t = v.trim();
+    // An optional object answered as the word "null": in one follow-up round of
+    // three it threw away good questions with it (30 Dec 2026).
+    if (t === 'null') { out[k] = null; continue; }
     if (!t.startsWith('[') && !t.startsWith('{')) continue;
     try {
       const parsed = parseLenient(t);

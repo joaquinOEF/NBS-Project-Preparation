@@ -15,7 +15,7 @@ import os from 'os';
 // e2e/agent-runtime.spec.ts reads what really leaves for the model.
 
 /** Settings that go last in the options of every `query()`. `builtins`: the SDK's own tools this chat needs. */
-export function chatRuntime(builtins: string[] = []) {
+export function chatRuntime(builtins: string[] = [], effort?: string) {
   return {
     // The base set, not a filter: a tool that is not named does not exist.
     tools: builtins,
@@ -37,6 +37,8 @@ export function chatRuntime(builtins: string[] = []) {
       // that no chat of ours uses. Ours keep their cache (the spec checks it).
       DISABLE_PROMPT_CACHING_SONNET: '1',
       DISABLE_PROMPT_CACHING_HAIKU: '1',
+      // This version of the SDK has no option for it.
+      ...(effort ? { CLAUDE_CODE_EXTRA_BODY: JSON.stringify({ output_config: { effort } }) } : {}),
     } as Record<string, string | undefined>,
   };
 }

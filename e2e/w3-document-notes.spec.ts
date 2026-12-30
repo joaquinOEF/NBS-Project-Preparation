@@ -94,6 +94,8 @@ test.describe('the guards — a note exists only if their file really says it', 
 
   test('a reply whose arrays arrive as strings is revived, not discarded', () => {
     // Caught live: the advisor's whole reading was thrown away over this.
+    // An optional object answered as the word "null" is no object, not a failed reply.
+    expect((reviveStringified({ pairing: ' null ', questions: [1] }) as any)).toEqual({ pairing: null, questions: [1] });
     const revived: any = reviveStringified({ shortlist: '[{"solutionId":"jardins-de-chuva"}]', note: 'plain text', n: 3, bad: '[not json' });
     expect(revived.shortlist).toEqual([{ solutionId: 'jardins-de-chuva' }]);
     expect(revived.note).toBe('plain text');

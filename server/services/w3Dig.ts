@@ -168,7 +168,7 @@ async function run(
           ],
           config: {
             ...(process.env.CBO_ADVISOR_MODEL ? { model: process.env.CBO_ADVISOR_MODEL } : {}),
-            reasoningEffort: 'medium',
+            reasoningEffort: 'low',
             maxCompletionTokens: 2500,
           },
         },
