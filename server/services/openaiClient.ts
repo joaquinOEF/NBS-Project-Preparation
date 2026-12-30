@@ -19,6 +19,8 @@ function getOpenAI(): OpenAI {
 }
 export const openai: OpenAI = new Proxy({} as OpenAI, {
   get(_t, prop) {
+    // The tests' placeholder key: refused here, in no time, and not by asking OpenAI 79 times a run.
+    if (process.env.AI_INTEGRATIONS_OPENAI_API_KEY === 'e2e-dummy') throw new Error('401: no model in the tests');
     const client = getOpenAI() as any;
     const v = client[prop];
     return typeof v === 'function' ? v.bind(client) : v;

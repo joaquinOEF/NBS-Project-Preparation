@@ -22,7 +22,7 @@ test.describe('COUGAR #5 — invite greeting has no emoji', () => {
     await card.click({ position: { x: 24, y: 24 } }); // the card itself, not a pill on it // opens the share-link dialog
 
     await page.getByText('Preview message', { exact: false }).click();
-    await page.waitForTimeout(800);
+    await expect(page.getByRole('dialog')).toContainText(/(Olá|Hi)!/);
 
     const txt = await page.getByRole('dialog').innerText();
     expect(txt, 'no wave emoji').not.toContain('\u{1F44B}');

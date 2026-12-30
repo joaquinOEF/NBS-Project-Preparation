@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { TestApi } from './helpers/testApi';
 
@@ -7,6 +7,11 @@ import { TestApi } from './helpers/testApi';
 // detection would pick Portuguese; the cohort setting overrides it.
 
 test.use({ locale: 'pt-BR' });
+
+/** The button shows the choice before the server has it: opening the invite then would read the old one. */
+async function saved(page: Page, click: () => Promise<void>) {
+  await Promise.all([page.waitForResponse(r => r.url().includes('/api/cohort') && r.request().method() !== 'GET' && r.ok()), click()]);
+}
 
 test.describe('COUGAR #4 — cohort-level forced language', () => {
   test('coordinator sets EN/PT; the invited org gets it despite a pt-BR browser', async ({ page, request }) => {
@@ -21,28 +26,24 @@ test.describe('COUGAR #4 — cohort-level forced language', () => {
     // Force ENGLISH.
     await page.goto('/orchestrator');
     await expect(page.getByTestId('button-cohort-lang-en')).toBeVisible({ timeout: 20_000 });
-    await page.getByTestId('button-cohort-lang-en').click();
+    await saved(page, () => page.getByTestId('button-cohort-lang-en').click());
     await expect(page.getByTestId('button-cohort-lang-en')).toHaveAttribute('aria-pressed', 'true');
-    await page.waitForTimeout(800);
 
     // Open the org's invite (pt-BR browser) → forced to English.
     await page.goto(invite);
     await expect(page.locator('html')).toHaveAttribute('lang', 'en', { timeout: 20_000 });
-    await page.waitForTimeout(1500);
 
     // The focus-workshop card shows the English (stored) name in an EN cohort.
     await expect(page.getByText('Workshop 1 — Who We Are')).toBeVisible({ timeout: 10_000 });
 
     // Switch the cohort to PORTUGUESE.
     await page.goto('/orchestrator');
-    await page.getByTestId('button-cohort-lang-pt').click();
+    await saved(page, () => page.getByTestId('button-cohort-lang-pt').click());
     await expect(page.getByTestId('button-cohort-lang-pt')).toHaveAttribute('aria-pressed', 'true');
-    await page.waitForTimeout(800);
 
     // Re-open the invite → now forced to Portuguese.
     await page.goto(invite);
     await expect(page.locator('html')).toHaveAttribute('lang', 'pt', { timeout: 20_000 });
-    await page.waitForTimeout(1500);
 
     // The focus-workshop card must localize the workshop name by position — the
     // stored name is English regardless of cohort language. In a PT cohort it

@@ -12,12 +12,12 @@ test.describe('COUGAR — invite message follows cohort language', () => {
     const api = new TestApi(page.request);
     await api.createCoordinator({ email: `iml-${randomUUID()}@e2e.test`, password: 'iml-pass-1', name: 'IML' }); // admin
 
-    // Force the cohort to PT.
-    await page.request.patch('/api/cohort/default/language', { data: { language: 'pt' } });
-    const mine = await (await page.request.get('/api/cohort/mine')).json();
-    const member = (await new TestApi(request).inviteMember(mine.cohort.id, { orgName: 'Org Msg', withSession: true })).member;
+    // A cohort of its own, forced to PT: on the default one, every other test on screen turned Portuguese.
+    const { cohort } = await api.createCohort('e2e invite language');
+    await page.request.patch(`/api/cohort/${cohort.coordinatorSlug}/language`, { data: { language: 'pt' } });
+    const member = (await new TestApi(request).inviteMember(cohort.id, { orgName: 'Org Msg', withSession: true })).member;
 
-    await page.goto('/orchestrator');
+    await page.goto(`/orchestrator?cohort=${cohort.coordinatorSlug}`);
     const card = page.getByTestId(`card-orchestrator-project-${member.id}`);
     await expect(card).toBeVisible({ timeout: 20_000 });
     await card.click({ position: { x: 24, y: 24 } }); // the card itself, not a pill on it // share dialog

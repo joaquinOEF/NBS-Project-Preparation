@@ -46,11 +46,9 @@ test.describe('COUGAR — E2 add-your-own-site on the CBO map', () => {
 
     // It lands in the selection list (custom site, named from the coordinate).
     await expect(page.getByText('Site (-30.0331', { exact: false })).toBeVisible({ timeout: 10_000 });
-    await page.waitForTimeout(1200); // hold for the video
 
     // Confirm sends it back to chat.
     await page.getByRole('button', { name: /confirm|confirmar/i }).first().click();
-    await page.waitForTimeout(1500);
   });
 
   test('invalid coordinate shows an error and adds nothing', async ({ page, request }) => {

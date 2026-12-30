@@ -20,7 +20,6 @@ test.describe('COUGAR — remove co-design empty-state', () => {
     expect(body).not.toContain('gostaria de ver aqui');
     expect(body).not.toContain('deliberately sparse');
     expect(body).not.toContain('What would you want to see here');
-    await page.waitForTimeout(600);
     await page.screenshot({ path: 'test-results/no-feedback-block.png' });
   });
 });

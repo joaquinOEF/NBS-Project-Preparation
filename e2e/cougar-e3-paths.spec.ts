@@ -243,7 +243,12 @@ test.describe('COUGAR — E3 paths', () => {
     // the city cannot sign. The engine now refuses the value itself.
     await page.getByTestId('cbo-chat-input').fill('Parceria com a prefeitura');
     await page.getByTestId('cbo-chat-input').press('Enter');
-    await page.waitForTimeout(2500);
+    // The turn is over once something answers it.
+    await expect.poll(async () => {
+      const all = (await (await request.get(`/api/cbo/${cboId}/messages`)).json()) as Array<{ role: string; content: string }>;
+      const at = all.map(m => m.role === 'user' && String(m.content).includes('Parceria com a prefeitura')).lastIndexOf(true);
+      return at >= 0 && at < all.length - 1;
+    }, { timeout: 15_000 }).toBe(true);
     const body = await (await request.get(`/api/cbo/${cboId}`)).json();
     expect(body.state?.sections?.operations_sustain?.fields?.who_maintains?.value).not.toBe('parceria-prefeitura');
   });

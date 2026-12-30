@@ -40,6 +40,5 @@ test.describe('COUGAR — map overlays use the catalog heat layer', () => {
     await page.getByTestId('cbo-chat-input').press('Enter');
 
     await expect(page.locator('.leaflet-container').first()).toBeVisible({ timeout: 30_000 });
-    await page.waitForTimeout(3000); // let tiles paint + hold for the video
   });
 });

@@ -154,7 +154,6 @@ test.describe('COUGAR — W2 diagnostic beats', () => {
     await expect(page.getByText('mapas oficiais', { exact: false })).toBeVisible({ timeout: 10_000 });
     await expect(page.getByText('mais preocupa', { exact: false })).toBeVisible();
     await assertNoHScroll(page, 'beat 1 worry');
-    await page.waitForTimeout(1400);
     await page.screenshot({ path: `${SHOTS}/01-frame-worry.png`, fullPage: false });
 
     await tap('💧 Alagamento');
@@ -164,7 +163,6 @@ test.describe('COUGAR — W2 diagnostic beats', () => {
     await expect(page.getByText('palavras de vocês', { exact: false })).toBeVisible({ timeout: 10_000 });
     await expect(page.getByText('gravar um áudio', { exact: false })).toBeVisible();
     await assertNoHScroll(page, 'beat 2 story');
-    await page.waitForTimeout(1400);
     await page.screenshot({ path: `${SHOTS}/02-story-prompt.png`, fullPage: false });
 
     // A free-text answer (this is also how a transcribed voice note arrives).
@@ -176,7 +174,6 @@ test.describe('COUGAR — W2 diagnostic beats', () => {
     await expect(page.getByText('Por onde a água entra', { exact: false })).toBeVisible();
     await expect(page.getByText('qualquer outra coisa', { exact: false })).toBeVisible();
     await assertNoHScroll(page, 'beat 3 photos');
-    await page.waitForTimeout(1400);
     await page.screenshot({ path: `${SHOTS}/03-photos-routed.png`, fullPage: false });
 
     await tap('Não tenho agora');
@@ -189,7 +186,6 @@ test.describe('COUGAR — W2 diagnostic beats', () => {
     await expect(reco).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText('Nada fica descartado', { exact: false })).toBeVisible();
     await assertNoHScroll(page, 'beat 5 famílias');
-    await page.waitForTimeout(1400);
     await page.screenshot({ path: `${SHOTS}/05-familias.png`, fullPage: false });
 
     // Everything the diagnostic captured actually persisted.
@@ -284,7 +280,6 @@ test.describe('COUGAR — W2 diagnostic beats', () => {
     // The honest scale framing, sourced from Conceito Arte's technical note.
     await expect(page.getByText('obras de macrodrenagem', { exact: false })).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText('não diminui o projeto', { exact: false })).toBeVisible();
-    await page.waitForTimeout(1400);
     await page.screenshot({ path: `${SHOTS}/06-scale-honesty.png`, fullPage: false });
   });
 
