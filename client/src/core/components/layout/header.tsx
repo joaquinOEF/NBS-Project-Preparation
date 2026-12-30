@@ -15,7 +15,7 @@ import { LogOut } from 'lucide-react';
 import { useLocation } from 'wouter';
 import { analytics } from '@/core/lib/analytics';
 import { useSampleData } from '@/core/contexts/sample-data-context';
-import posthog from 'posthog-js';
+import { posthog } from '@/core/lib/posthog';
 
 export function Header() {
   const { user, isAuthenticated, isLoading, logout } = useAuth();
