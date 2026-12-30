@@ -26,6 +26,7 @@ import {
   encontroClosed,
 } from "@shared/cbo-schema";
 import { getPhasePolicyForCbo, isPhaseAllowed, buildAccessPolicyPrompt, type PhasePolicy } from "./phaseGating";
+import { chatRuntime, readKnowledgeFile } from "./agentRuntime";
 import { loadEncontroSkill } from "./encontroSkills";
 import {
   loadCboState as dbLoadCboState,
@@ -1257,15 +1258,10 @@ STOP and wait for the user's map selection after calling this tool.`,
 USE THIS TOOL PROACTIVELY when guiding the user. Don't just ask questions — read relevant files and share insights.`,
     { folder: z.string(), file: z.string() },
     async (args: any) => {
-      const fs = require('fs');
-      const pathMod = require('path');
-      try {
-        const content = fs.readFileSync(pathMod.join(process.cwd(), 'knowledge', args.folder, args.file), 'utf-8');
-        const body = content.replace(/^---[\s\S]*?---\s*/, '');
-        return { content: [{ type: "text" as const, text: body.length > 4000 ? body.slice(0, 4000) + '\n...(truncated)' : body }] };
-      } catch {
-        return { content: [{ type: "text" as const, text: `File not found: knowledge/${args.folder}/${args.file}` }], isError: true };
-      }
+      const text = readKnowledgeFile(args.folder, args.file);
+      return text === null
+        ? { content: [{ type: "text" as const, text: `File not found: knowledge/${args.folder}/${args.file}` }], isError: true }
+        : { content: [{ type: "text" as const, text }] };
     },
     { annotations: { readOnlyHint: true } }
   );
@@ -4889,7 +4885,6 @@ ${await buildProjectContext(project, lang === 'en' ? 'en' : 'pt')}`;
     for await (const message of sdkQuery({
       prompt: mapHelpDirective + turnContext + userMessage,
       options: {
-        cwd: process.cwd(),
         model,
         systemPrompt,
         // Token streaming (LT-4): emit stream_event deltas so text reaches the
@@ -4936,6 +4931,8 @@ ${await buildProjectContext(project, lang === 'en' ? 'en' : 'pt')}`;
         ],
         mcpServers: mcpServer ? { cbo: mcpServer } : {},
         permissionMode: "bypassPermissions",
+        // Only our tools and WebFetch: `allowedTools` above does not remove the SDK's own.
+        ...chatRuntime(['WebFetch']),
       },
     })) {
       // Live text deltas — transient chat_delta events (never persisted; the

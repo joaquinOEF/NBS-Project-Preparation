@@ -1,3 +1,5 @@
+import osmtogeojson from 'osmtogeojson';
+import * as turf from '@turf/turf';
 import { GeoBounds, ForestCanopyData } from '../../shared/geospatial-schema';
 import { LayerResult } from './geospatialService';
 
@@ -35,7 +37,6 @@ export async function getForestCanopyFromOSM(
     }
 
     const osmData = await response.json();
-    const osmtogeojson = require('osmtogeojson');
     const geoJson = osmtogeojson(osmData);
 
     const canopyCover = estimateCanopyCover(geoJson, bounds);
@@ -74,7 +75,6 @@ function estimateCanopyCover(geoJson: any, bounds: GeoBounds): ForestCanopyData[
     return { mean: 0, min: 0, max: 0 };
   }
 
-  const turf = require('@turf/turf');
   const bboxPolygon = turf.bboxPolygon([bounds.minLng, bounds.minLat, bounds.maxLng, bounds.maxLat]);
   const totalArea = turf.area(bboxPolygon);
 
