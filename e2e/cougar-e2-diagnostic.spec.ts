@@ -45,7 +45,8 @@ async function answerReadBack(
 
 const SHOTS = 'test-results/w2-diagnostic-shots';
 
-test.use({ ...devices['iPhone 14 Pro'], locale: 'pt-BR' });
+// Safari's engine: on Linux it does not start with the config's Chrome-only options.
+test.use({ ...devices['iPhone 14 Pro'], locale: 'pt-BR', launchOptions: { args: [] } });
 
 /** Drive a fresh CBO to the point where the diagnostic beats begin. */
 async function toTenureAnswered(page: any, request: any) {
