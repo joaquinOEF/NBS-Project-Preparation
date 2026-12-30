@@ -127,12 +127,13 @@ export const PASS_BUDGETS: PassBudget[] = [
     id: 'familiaRanker',
     env: 'CBO_RANKER_TIMEOUT_MS',
     capMs: 25_000,
-    measuredMs: 16_697,
-    measuredOn: '2026-09-04',
+    measuredMs: 12_745,
+    measuredOn: '2026-12-30',
     how:
       'Six runs against the Raízes do Sarandi test-kit record WITH its three real site photographs (231/383/141 kB): ' +
       '12.0, 12.6, 13.1, 14.1, 14.6, 15.7 s. Without photographs: 9.2–12.0 s. Re-measured at 13.4–15.6 s after the pass ' +
-      'also began reading the chat and 2 000 characters of the uploaded documents. reasoningEffort low, 2000 completion tokens.',
+      'also began reading the chat and 2 000 characters of the uploaded documents. reasoningEffort low, 2000 completion tokens.' +
+      ' 30 Dec 2026, on claude-sonnet-5-6, one photograph: 5.6 to 5.8 s (Sonnet 4.6 beside it: 10.8 to 12.7 s, the figure kept here).',
     costsWhenItFires:
       'the organisation gets the arithmetic ranking instead of the one that read its story and its photographs — a whole list, and the wrong one for that place',
     blocking: true,
@@ -146,10 +147,11 @@ export const PASS_BUDGETS: PassBudget[] = [
     env: 'CBO_DIG_TIMEOUT_MS',
     capMs: 90_000,
     measuredMs: 22_000,
-    measuredOn: '2026-09-04',
+    measuredOn: '2026-12-30',
     how:
       'Four runs against a full Humaitá record WITH its three real site photographs (231/383/141 kB): 16.9, 17.4, 20.6 and 22.0 s. ' +
-      'The photographs are the point of round 1 — the questions that come from them are the ones nobody could ask without looking — so they are in every measurement.',
+      'The photographs are the point of round 1 — the questions that come from them are the ones nobody could ask without looking — so they are in every measurement.' +
+      ' 30 Dec 2026, on claude-sonnet-5-6 at low effort, one photograph: 6.7 and 8.0 s (Sonnet 4.6 beside it: 14.5 to 15.3 s).',
     costsWhenItFires:
       'the round falls back to the bank of eight pre-written questions — the same for every organisation, which is what this pass exists to replace',
     blocking: false,
@@ -159,10 +161,11 @@ export const PASS_BUDGETS: PassBudget[] = [
     env: 'CBO_DIG_FOLLOWUP_TIMEOUT_MS',
     capMs: 60_000,
     measuredMs: 12_323,
-    measuredOn: '2026-09-04',
+    measuredOn: '2026-12-30',
     how:
       'Three runs over three answered round-1 questions, text only: 5.3, 9.2 and 12.3 s. The last is after the pass also began ' +
-      'proposing a paired solution, which grew the prompt — re-measured rather than assumed, which is the point of this file.',
+      'proposing a paired solution, which grew the prompt — re-measured rather than assumed, which is the point of this file.' +
+      ' 30 Dec 2026, on claude-sonnet-5-6 at low effort: 5.3 and 6.0 s.',
     costsWhenItFires:
       'nobody follows up on the answers, so the round is three questions instead of a conversation — the half a bank could never do',
     blocking: false,
@@ -172,13 +175,14 @@ export const PASS_BUDGETS: PassBudget[] = [
     env: 'CBO_AUTHOR_TIMEOUT_MS',
     capMs: 180_000,
     measuredMs: 50_356,
-    measuredOn: '2026-10-17',
+    measuredOn: '2026-12-30',
     how:
       'Two runs over the two richest simulated records, cohort layer included: 42.4 s and 46.1 s, 7 paragraphs accepted each. ' +
       'Also the pre-note summary (server/services/prenoteContext.ts → this pass on claude-opus-5-5, PRENOTE_AUTHOR_MODEL), 15 Oct, five live runs ' +
       'over a whole-record pre-note: 28.2, 28.9, 31.2, 32.8 and 35.2 s, 6–7 paragraphs accepted, none refused (scripts/prenote-author-live.ts). ' +
       'Re-measured 17 Oct after the output allowance went 4,096 → 12,000 (Opus thinks before the tool and was cut off): six runs over three ' +
-      'real pre-notes from the prod copy, 34.1–50.4 s, 5–6 paragraphs each (scripts/prenote-author-why.ts).',
+      'real pre-notes from the prod copy, 34.1–50.4 s, 5–6 paragraphs each (scripts/prenote-author-why.ts).' +
+      ' 30 Dec 2026: the pre-note summary on claude-opus-5-6, 13.5, 20.3 and 20.8 s (Opus 5.5 beside it: 29.1 to 33.3 s); the concept note on claude-sonnet-5-6, 19.1 and 19.7 s (Sonnet 4.6: 32.1 and 34.4 s).',
     costsWhenItFires:
       'the document is the deterministic one — whole, but never argued; the floor, forever, for everybody',
     blocking: false,

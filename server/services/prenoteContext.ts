@@ -26,7 +26,7 @@ import { getSolution } from '@shared/nbs-catalog';
 /** Test seam — see `authorPrenote`. Keyed by record, so parallel specs never share one. */
 export const PRENOTE_AUTHOR_FAKES = new Map<string, string>();
 
-export const PRENOTE_AUTHOR_MODEL = process.env.PRENOTE_AUTHOR_MODEL || 'claude-opus-5-5';
+export const PRENOTE_AUTHOR_MODEL = process.env.PRENOTE_AUTHOR_MODEL || 'claude-opus-5-6';
 
 export async function prenoteInputFor(
   cboStateId: string,

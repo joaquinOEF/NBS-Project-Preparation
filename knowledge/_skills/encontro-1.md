@@ -1,5 +1,5 @@
 ---
-model: claude-sonnet-4-6
+model: claude-sonnet-5-6
 ---
 
 # /encontro-1-quem-somos — Agent skill (first draft)

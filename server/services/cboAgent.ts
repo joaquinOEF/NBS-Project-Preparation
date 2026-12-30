@@ -4821,7 +4821,7 @@ ${await buildProjectContext(project, lang === 'en' ? 'en' : 'pt')}`;
   // name even when the invite already prefilled it.
   const skillPhase = Math.max(1, state.phase);
   const skill = state.metadata?.project ? await loadNamedSkill('projeto') : await loadEncontroSkill(skillPhase);
-  const heavyModel = skill?.model ?? DEFAULT_CBO_MODEL;
+  const heavyModel = process.env.CBO_CHAT_MODEL || (skill?.model ?? DEFAULT_CBO_MODEL);
   const { model, routing, reason } = resolveTurnModel(cboId, state, userMessage, turnKind, heavyModel);
   console.log(`[cbo] turn routing for ${cboId}: ${routing} (${reason}) kind=${turnKind ?? 'none'} model=${model}`);
 
@@ -4932,7 +4932,7 @@ ${await buildProjectContext(project, lang === 'en' ? 'en' : 'pt')}`;
         mcpServers: mcpServer ? { cbo: mcpServer } : {},
         permissionMode: "bypassPermissions",
         // Only our tools and WebFetch: `allowedTools` above does not remove the SDK's own.
-        ...chatRuntime(['WebFetch']),
+        ...chatRuntime(['WebFetch'], /-5-[56]$/.test(model) ? process.env.CBO_CHAT_EFFORT || 'low' : undefined),
       },
     })) {
       // Live text deltas — transient chat_delta events (never persisted; the
