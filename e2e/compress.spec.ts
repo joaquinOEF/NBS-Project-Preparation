@@ -1,8 +1,11 @@
 import { test, expect } from '@playwright/test';
+import { randomBytes } from 'node:crypto';
+import fs from 'node:fs';
 import http from 'node:http';
+import path from 'node:path';
 import zlib from 'node:zlib';
 import express from 'express';
-import { cacheRule, compressAnswers } from '../server/compress';
+import { cacheRule, compressAnswers, precompressedStatic } from '../server/compress';
 
 // Until 30 Dec 2026 everything went to the phone as it is: 15 s for an
 // organisation's first page on slow mobile data. This fails if that comes back.
@@ -72,4 +75,27 @@ test('only a name with its content\'s hash is kept for good', () => {
   expect(cacheRule('/assets/nbs/bioswales.jpg')).toBe('public, max-age=86400');
   expect(cacheRule('/sample-data/layer-legends.json')).toBe('no-cache');
   expect(cacheRule('/index.html')).toBe('no-cache');
+});
+
+test('leaving in the middle of a download is not reported as a server error', async ({}, info) => {
+  const dir = info.outputPath('site');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'a.js'), 'x');
+  fs.writeFileSync(path.join(dir, 'a.js.gz'), zlib.gzipSync(randomBytes(20_000_000), { level: 1 }));
+  const app = express();
+  const reported: any[] = [];
+  app.use(precompressedStatic(dir));
+  app.use((err: any, _q: any, r: any, _n: any) => { reported.push(err.message); r.destroy(); });
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise(ok => server.once('listening', ok));
+  const url = `http://127.0.0.1:${(server.address() as any).port}/a.js`;
+  try {
+    // Before the first byte and after it.
+    const early = http.get(url, { headers: { 'accept-encoding': 'gzip' } }); early.on('error', () => {});
+    early.on('socket', s => s.on('connect', () => setTimeout(() => early.destroy(), 1)));
+    await new Promise<void>(ok => { const q = http.get(url, { headers: { 'accept-encoding': 'gzip' } }, r => { r.once('data', () => { q.destroy(); ok(); }); r.on('error', () => {}); }); q.on('error', () => {}); });
+    await new Promise(r => setTimeout(r, 300));
+    expect(reported).toEqual([]);
+    expect((await raw(url, { 'accept-encoding': 'gzip' })).status).toBe(200);
+  } finally { server.close(); }
 });

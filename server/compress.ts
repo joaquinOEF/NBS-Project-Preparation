@@ -51,6 +51,10 @@ export function precompressedStatic(dir: string): RequestHandler {
     res.type(path.extname(file));
     res.set('Content-Encoding', enc);
     res.set('Cache-Control', cacheRule(file));
-    res.sendFile(file + (enc === 'br' ? '.br' : '.gz'), { root: dir, cacheControl: false }, err => { if (err && !res.headersSent) { res.removeHeader('Content-Encoding'); next(err); } });
+    res.sendFile(file + (enc === 'br' ? '.br' : '.gz'), { root: dir, cacheControl: false }, (err: any) => {
+      // Someone who leaves mid-download is not a fault: express.static says nothing either.
+      if (!err || err.code === 'ECONNABORTED' || err.syscall === 'write' || res.headersSent) return;
+      res.removeHeader('Content-Encoding'); next(err);
+    });
   };
 }
