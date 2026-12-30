@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
 import { TestApi } from './helpers/testApi';
 
 // The "Saber mais" sheet (NbsTypeSheet): tapping a type card opens one
@@ -11,7 +11,7 @@ import { TestApi } from './helpers/testApi';
 test.describe('COUGAR — NBS type sheet', () => {
   test.use({ locale: 'pt-BR', viewport: { width: 390, height: 844 } });
 
-  async function openStrip(page, request) {
+  async function openStrip(page: Page, request: APIRequestContext) {
     const api = new TestApi(request);
     test.skip(!(await api.ping()).fakeModel, 'needs the fake model');
     await page.goto('/cbo-profile');

@@ -221,7 +221,7 @@ test.describe('searching the city documents', () => {
 test.describe('the board groups by the city\'s water geography', () => {
   const org = (id: string, bairro: string, places: PortfolioOrg['places']): PortfolioOrg => ({
     memberId: id, orgName: id, bairro, families: ['flood'], solutionId: 'jardins-de-chuva', solutionLabel: 'Jardins de chuva', familiaId: 'aguas-pluviais',
-    budget: null, horizon: 'curto' as any, horizonWhy: [], gaps: 0, visited: true, places,
+    budget: null, horizon: 'curto' as any, horizonWhy: [], gaps: 0, visited: true, sizeMeasured: false, places,
   });
 
   test('two bairros, one polder: as close as the same bairro, and the reason says so', () => {

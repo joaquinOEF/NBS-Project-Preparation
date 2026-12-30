@@ -49,7 +49,7 @@ test.describe('a garden is priced at the size on record', () => {
         _e4_solution_json: JSON.stringify({ solutionId: 'hortas-urbanas', source: 'organizacao', areaM2: 1200 }),
       },
     });
-    const note = buildPrenote(prenoteInputFromSections(s.sections as any, 'pt'));
+    const note = buildPrenote(prenoteInputFromSections(s.sections as any));
     expect(note.total).toEqual({ low: 25000, high: 25000 });
   });
 });
@@ -77,7 +77,7 @@ test.describe('the page says whose number the size is', () => {
       cohortName: 'Rede SCbN',
       groups: [{ memberIds: ['a', 'b'] } as any],
       orgs: [a, b],
-      prenotes: new Map([['a', buildPrenote(prenoteInputFromSections(pilot.sections as any, 'pt'))], ['b', buildPrenote(prenoteInputFromSections(measured.sections as any, 'pt'))]]),
+      prenotes: new Map([['a', buildPrenote(prenoteInputFromSections(pilot.sections as any))], ['b', buildPrenote(prenoteInputFromSections(measured.sections as any))]]),
     });
     expect(html).toContain('<strong>Escala piloto:</strong> 1 de 2 tamanhos ainda não foi medido na visita técnica');
     expect(html).toContain('40 m² · escala piloto, dita no Encontro 3');

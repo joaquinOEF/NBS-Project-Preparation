@@ -143,7 +143,8 @@ curl -s -X POST "https://api.github.com/repos/joaquinOEF/NBS-Project-Preparation
 ```bash
 npm run dev          # Start dev server (port 5000)
 npm run build        # Production build (Vite + esbuild)
-npm run check        # TypeScript check
+npm run check        # TypeScript check: app, server and tests. It must say nothing
+npm run test:quick   # every test that needs no browser and no server, in seconds
 npm run db:push      # Push Drizzle schema to database
 npm run format       # Format with Prettier
 ```
@@ -447,7 +448,7 @@ When working across multiple features:
 
 ### TypeScript Build
 
-The project has some pre-existing type errors. Use `npx tsc --noEmit` to check for new errors — focus on files you changed, not the entire output.
+`npm run check` covers the app, the server and the tests, and passes clean: any error it prints is new. GitHub runs it on every pull request.
 
 ### ⚠️ Never run `prettier --write` on a file you didn't create
 

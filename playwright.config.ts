@@ -20,7 +20,7 @@ export default defineConfig({
   // The slow tests wait more than they compute, so a few share one server well.
   // More workers cost more and finish no sooner: the same 23 tests took 30 s and
   // 76 s of processor time with six, 32 s and 60 s with three (28 Dec 2026).
-  workers: process.env.CI ? 2 : 3,
+  workers: 3,
   // HTML report (open with `npm run test:e2e:report`) + concise console list.
   reporter: [['html', { open: 'never' }], ['list']],
   // 60 s, not 30: every chip click now waits for the chip guard to arm (up to

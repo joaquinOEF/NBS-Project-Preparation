@@ -106,7 +106,7 @@ test.describe('candidate sites: the zone outline, not its bounding box', () => {
 
 test.describe('candidate sites: order and cap', () => {
   test('named first, then the largest; the order does not depend on the input order', () => {
-    const rows = [
+    const rows: Array<{ id: string; tags: Record<string, string>; area: number; length: number }> = [
       { id: 'a', tags: {}, area: 900, length: 0 },
       { id: 'b', tags: { name: 'Praça' }, area: 10, length: 0 },
       { id: 'c', tags: { name: 'Rua' }, area: 0, length: 500 },

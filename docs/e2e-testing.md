@@ -180,6 +180,8 @@ The whole suite on this setup: 1,190 tests in 6 min 8 s, 642 s of processor time
 - **Three workers.** The tests mostly wait; more workers cost more and end no sooner.
 - **Name a project.** `npx playwright test` alone runs all three, and `smoke` is
   a part of `chromium`: 77 tests twice. Use `npm run test:e2e`.
+- **After every edit: `npm run test:quick`.** Every test that needs no browser and
+  no server, 554 in 7 s, with no database (30 Dec 2026).
 - **While iterating, run the files you touched**; the whole suite once, before the PR.
 - One suite at a time on one computer.
 
@@ -213,9 +215,10 @@ npm run test:e2e:report   # watch the real agent + simulated user
 > Live tiers are tagged `@live`; `test:e2e:fast` excludes them. Both self-skip
 > without their `RUN_LIVE_*` env flag, so they never run (or need a key) in CI.
 
-CI: `.github/workflows/e2e.yml` runs the deterministic suite on every PR + push to
-main against a Postgres service container, and uploads the HTML report (trace +
-video) as an artifact. The live smoke self-skips in CI (no API key needed).
+CI: `.github/workflows/e2e.yml` runs on every PR and push to main: the type check
+(app, server and tests) with the quick tests, and the whole suite in four parts, each
+with its own Postgres. A failing part uploads its HTML report (trace + screenshots).
+It is the whole suite, so nobody has to run it on their own computer first. The live smoke self-skips in CI (no API key needed).
 
 ## Status
 
