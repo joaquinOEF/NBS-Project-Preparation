@@ -109,7 +109,7 @@ export default defineConfig({
     // runs the mobile-layout spec. Catches structural breakage (doubled bars,
     // horizontal overflow, unpinned bottom bar, page-level scroll); the purely
     // dynamic iOS chrome (address-bar collapse) still needs a real device.
-    { name: 'webkit-mobile', use: { ...devices['iPhone 14 Pro'] }, testMatch: /cbo-mobile-layout/ },
+    { name: 'webkit-mobile', use: { ...devices['iPhone 14 Pro'], launchOptions: { args: [] } }, testMatch: /cbo-mobile-layout/ },
   ],
   // Manage a local server ONLY when not pointed at a remote preview. The flags
   // turn on the test API + deterministic fake model for this process; a

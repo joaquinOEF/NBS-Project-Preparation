@@ -15,7 +15,8 @@ import * as path from 'path';
 const KIT = path.join(process.cwd(), 'docs/w2-test-kit');
 const OUT = path.join(process.cwd(), 'test-results/w2-scenarios');
 
-test.use({ ...devices['iPhone 14 Pro'], locale: 'pt-BR' });
+// Safari's engine: on Linux it does not start with the config's Chrome-only options.
+test.use({ ...devices['iPhone 14 Pro'], locale: 'pt-BR', launchOptions: { args: [] } });
 
 type Ctx = Awaited<ReturnType<typeof openSession>>;
 
