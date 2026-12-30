@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import JSZip from 'jszip';
 import { randomUUID } from 'node:crypto';
 import { TestApi } from './helpers/testApi';
+import { enterChat } from './helpers/enterChat';
 
 // Context bundle — one org, one zip (JVP, 2026-08-03: "an export button which
 // downloads a folder with all that we have that you or another agent can read
@@ -33,14 +34,6 @@ async function seedOrgWithSession(request: any) {
   });
   const body = await created.json();
   return { api, slug: cohort.coordinatorSlug, member: body.member, inviteUrl: body.inviteUrl as string };
-}
-
-/** The invite flow gates the chat behind a welcome screen and an encontro
- *  preamble, and a reload puts both back. Idempotent — each click is optional. */
-async function enterChat(page: any) {
-  await page.getByTestId('button-cbo-welcome-cta').click({ timeout: 15_000 }).catch(() => {});
-  await page.getByTestId('button-encontro-2-start').click({ timeout: 15_000 }).catch(() => {});
-  await expect(page.getByTestId('cbo-stream-status')).toHaveAttribute('data-cbo-id', /.+/, { timeout: 30_000 });
 }
 
 test.describe('COUGAR — per-org context bundle export', () => {

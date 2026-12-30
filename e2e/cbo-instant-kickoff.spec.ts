@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { TestApi } from './helpers/testApi';
+import { enterChat } from './helpers/enterChat';
 
 // W1 latency pack P2: turn 1 of E1 is deterministic, so /api/cbo/:id/kickoff
 // serves it from a template with ZERO model time. The greeting must appear
@@ -31,9 +32,7 @@ test.describe('CBO — instant templated kickoff', () => {
 
     // Persisted: a reload still shows the greeting (it's a transcript message).
     await page.reload();
-    // isVisible() doesn't wait — use waiting clicks with a tolerant catch.
-    await page.getByTestId('button-cbo-welcome-cta').click({ timeout: 15_000 }).catch(() => {});
-    await page.getByTestId('button-encontro-1-start').click({ timeout: 5_000 }).catch(() => {});
+    await enterChat(page);
     await expect(page.getByText('com quem eu tô falando', { exact: false })).toBeVisible({ timeout: 20_000 });
 
     // Virgin-only: calling it again no-ops.

@@ -22,13 +22,14 @@ test.describe('CBO — restart mid-stream leaves no zombie error', () => {
 
     // A turn that will still be "thinking" when we restart.
     await api.scriptCbo(oldCboId, [[
-      { op: 'wait', ms: 12_000 } as any,
+      { op: 'wait', ms: 5_000 } as any,
       { op: 'say', text: 'Nunca deve aparecer.' },
     ]]);
     const input = page.getByTestId('cbo-chat-input');
     await input.fill('Oi');
     await input.press('Enter');
-    await page.waitForTimeout(1500); // the stream is now open and silent
+    await expect(marker).toHaveAttribute('data-streaming', 'true'); // open and silent
+    const sentAt = Date.now();
 
     // Restart while it streams.
     await page.getByTestId('cbo-restart-trigger').click();
@@ -41,7 +42,7 @@ test.describe('CBO — restart mid-stream leaves no zombie error', () => {
 
     // …and across the window where the zombie's turn (and its old watchdog)
     // would have fired, no drop card and none of the old turn's text appears.
-    await page.waitForTimeout(13_000);
+    await page.waitForTimeout(Math.max(0, sentAt + 6_000 - Date.now()));
     await expect(page.getByText('A conexão caiu', { exact: false })).toHaveCount(0);
     await expect(page.getByTestId('cbo-stream-retry')).toHaveCount(0);
     await expect(page.getByText('Nunca deve aparecer', { exact: false })).toHaveCount(0);

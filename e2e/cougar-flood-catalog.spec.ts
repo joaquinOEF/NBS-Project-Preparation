@@ -33,6 +33,5 @@ test.describe('COUGAR #3 — map overlays use the catalog flood layer', () => {
     // The map opens (open_map → rightTab=map). Leaflet renders its container,
     // with the catalog flood tiles proxied from S3 as the overlay.
     await expect(page.locator('.leaflet-container').first()).toBeVisible({ timeout: 30_000 });
-    await page.waitForTimeout(3000); // let tiles paint + hold for the video
   });
 });

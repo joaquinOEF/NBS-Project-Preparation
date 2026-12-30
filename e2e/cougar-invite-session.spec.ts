@@ -21,7 +21,6 @@ test.describe('COUGAR #7 — new invite never resumes a prior org session', () =
       if (await pre.isVisible({ timeout: 8_000 }).catch(() => false)) await pre.click();
       const marker = page.getByTestId('cbo-stream-status');
       await expect(marker).toHaveAttribute('data-cbo-id', /.+/, { timeout: 30_000 });
-      await page.waitForTimeout(900); // hold for the video
       return (await marker.getAttribute('data-cbo-id'))!;
     };
 

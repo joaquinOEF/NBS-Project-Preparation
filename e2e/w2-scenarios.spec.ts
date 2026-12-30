@@ -64,6 +64,15 @@ async function openSession(page: any, request: any) {
   // has then been idle continuously for a settle window. That adapts to real
   // speed instead of guessing at it.
   const SETTLE_MS = 700;
+  const quiet = () => expect
+    .poll(async () => page.evaluate(async (ms: number) => {
+      const el = document.querySelector('[data-testid="cbo-stream-status"]');
+      const idle = () => el?.getAttribute('data-streaming') === 'false';
+      if (!idle()) return false;
+      await new Promise(r => setTimeout(r, ms));
+      return idle();
+    }, SETTLE_MS), { timeout: 60_000, intervals: [300] })
+    .toBe(true);
   const upload = async (files: string[]) => {
     const before = (await (await request.get(`/api/cbo/${cboId}/documents`)).json())?.documents?.length ?? 0;
     await page.locator('input[type="file"]').setInputFiles(files);
@@ -77,17 +86,9 @@ async function openSession(page: any, request: any) {
       .toBeGreaterThanOrEqual(before + files.length);
 
     // 2 · …and the per-file turns have stopped arriving
-    await expect
-      .poll(async () => page.evaluate(async (ms) => {
-        const el = document.querySelector('[data-testid="cbo-stream-status"]');
-        const idle = () => el?.getAttribute('data-streaming') === 'false';
-        if (!idle()) return false;
-        await new Promise(r => setTimeout(r, ms));
-        return idle();
-      }, SETTLE_MS), { timeout: 60_000, intervals: [300] })
-      .toBe(true);
+    await quiet();
   };
-  return { cboId, page, request, chip, input, tap, type, upload };
+  return { cboId, page, request, chip, input, tap, type, upload, quiet };
 }
 
 async function pickZone(page: any) {
@@ -250,7 +251,7 @@ test.describe('W2 test-kit scenarios', () => {
     await c.tap('Executar / implementar');
     await c.tap('Articular parceiros');
     await c.tap('Pronto ✓');
-    await page.waitForTimeout(2500);
+    await c.quiet();
 
     notes.pageErrors = errors;
     await dump(c, 'org-1', notes);
@@ -296,7 +297,7 @@ test.describe('W2 test-kit scenarios', () => {
     await tapCount('Pronto ✓');
     await tapCount('Ser consultada (dar opinião)');
     await tapCount('Pronto ✓');
-    await page.waitForTimeout(2500);
+    await c.quiet();
 
     notes.tapsFromSiteCard = taps;
     notes.pageErrors = errors;
@@ -363,7 +364,7 @@ test.describe('W2 test-kit scenarios', () => {
     await c.tap('Executar / implementar');
     await c.tap('Escrever o projeto');
     await c.tap('Pronto ✓');
-    await page.waitForTimeout(2500);
+    await c.quiet();
 
     notes.closingOffersMapBack = await c.chip('Já sei o lugar').isVisible().catch(() => false);
     notes.pageErrors = errors;

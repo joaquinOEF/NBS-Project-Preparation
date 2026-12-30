@@ -258,10 +258,11 @@ export function registerCboRoutes(app: Express): void {
   app.post("/api/cbo/:id/kickoff", async (req: Request, res: Response) => {
     const state = getCboState(req.params.id);
     if (!state) return res.status(404).json({ error: "Not found" });
+    const cohortLang = await getCohortLanguageForCbo(req.params.id);
+    // After the wait, not before it: a message that arrived meanwhile got the greeting underneath it, and its question's buttons went away.
     const existing = getCboMessages(req.params.id).filter(m => m.messageType === 'content');
     if (existing.length > 0) return res.json({ ok: false, reason: 'already-started' });
 
-    const cohortLang = await getCohortLanguageForCbo(req.params.id);
     const bodyLang = typeof req.body?.lang === 'string' ? req.body.lang : undefined;
     const resolved: 'pt' | 'en' = (cohortLang ?? (bodyLang === 'en' ? 'en' : 'pt')) as 'pt' | 'en';
     const isPt = resolved === 'pt';

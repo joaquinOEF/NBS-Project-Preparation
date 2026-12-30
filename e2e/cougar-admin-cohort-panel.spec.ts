@@ -21,7 +21,6 @@ test.describe('COUGAR — admin cohort panel', () => {
     // Admin gets a switcher (the default cohort is always present).
     const switcher = page.getByTestId('select-cohort-switcher');
     await expect(switcher).toBeVisible({ timeout: 20_000 });
-    await page.waitForTimeout(700);
     await page.screenshot({ path: 'test-results/admin-01-switcher.png' });
 
     // ── Provision a new coordinator + cohort from the panel ──
@@ -34,13 +33,11 @@ test.describe('COUGAR — admin cohort panel', () => {
     await page.getByTestId('input-provision-email').fill(coordEmail);
     await page.getByTestId('input-provision-password').fill('julia-pass-1');
     await page.getByTestId('button-provision-lang-pt').click();
-    await page.waitForTimeout(700);
     await page.screenshot({ path: 'test-results/admin-02-provision-form.png' });
     await page.getByTestId('button-confirm-provision-cohort').click();
 
     // Board switched to the freshly-created cohort; it shows in the switcher.
     await expect(switcher).toContainText(cohortName, { timeout: 15_000 });
-    await page.waitForTimeout(900);
     await page.screenshot({ path: 'test-results/admin-03-after-provision.png' });
 
     // The directory records the linked coordinator + chosen language.
@@ -68,13 +65,11 @@ test.describe('COUGAR — admin cohort panel', () => {
     await switcher.click();
     await page.getByTestId('option-cohort-default').click();
     await expect(switcher).toContainText('Vila Flores', { timeout: 15_000 }); // default cohort
-    await page.waitForTimeout(700);
     await page.screenshot({ path: 'test-results/admin-04-switched-default.png' });
 
     await switcher.click();
     await page.getByTestId(`option-cohort-${newSlug}`).click();
     await expect(switcher).toContainText(cohortName, { timeout: 15_000 });
-    await page.waitForTimeout(700);
 
     // ── Delete the new cohort (admin-only) — also cleans up the test row ──
     await page.getByTestId('button-delete-cohort').click();
@@ -85,6 +80,5 @@ test.describe('COUGAR — admin cohort panel', () => {
       const after = await (await page.request.get('/api/cohort/all')).json();
       return after.cohorts.some((c: any) => c.name === cohortName);
     }, { timeout: 15_000 }).toBe(false);
-    await page.waitForTimeout(800);
   });
 });

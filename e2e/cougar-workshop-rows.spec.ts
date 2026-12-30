@@ -21,22 +21,18 @@ test.describe('COUGAR #2 — workshops as collapsible rows', () => {
     const toggle1 = page.getByTestId('workshop-toggle-1');
     await expect(toggle0).toBeVisible();
     await expect(page.getByTestId('workshop-toggle-5')).toBeVisible();
-    await page.waitForTimeout(1200);
 
     // The next-up (first) workshop is expanded by default; a later one is
     // collapsed (compact).
     await expect(toggle0).toHaveAttribute('aria-expanded', 'true');
     await expect(toggle1).toHaveAttribute('aria-expanded', 'false');
-    await page.waitForTimeout(600);
 
     // Expand a collapsed row → its body (Expected output) appears.
     await toggle1.click();
     await expect(toggle1).toHaveAttribute('aria-expanded', 'true');
-    await page.waitForTimeout(1200);
 
     // Collapse it again → back to compact.
     await toggle1.click();
     await expect(toggle1).toHaveAttribute('aria-expanded', 'false');
-    await page.waitForTimeout(1000);
   });
 });

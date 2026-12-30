@@ -39,14 +39,12 @@ test.describe('COUGAR #1 — coordinator risk map (v2)', () => {
     const cb = (await card.boundingBox())!;
     expect(cb.y, 'participant card is below the map').toBeGreaterThan(mb.y + mb.height - 4);
     expect(mb.width, 'map spans most of the page width').toBeGreaterThan(900);
-    await page.waitForTimeout(1200);
 
     // Defaults to flood (SGB susceptibility since 24 Nov 2026: streams and
     // Guaíba together), with its source and the pointer to the 2024 overlay.
     await expect(flood).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('hazard-source')).toContainText('SGB/CPRM');
     await expect(page.getByTestId('flood-fluvial-note')).toContainText('Guaíba together');
-    await page.waitForTimeout(1200);
 
     // May 2024 flood extent — an overlay, not exclusive with the hazard view.
     const flood2024 = page.getByTestId('risk-view-flood2024');
@@ -66,13 +64,11 @@ test.describe('COUGAR #1 — coordinator risk map (v2)', () => {
     await expect(heat).toHaveAttribute('aria-pressed', 'true');
     await expect(flood).toHaveAttribute('aria-pressed', 'false');
     await expect(page.getByTestId('hazard-source')).toContainText('PLAC/ARVC');
-    await page.waitForTimeout(1000);
 
     await landslide.click();
     await expect(landslide).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('hazard-source')).toContainText('SGB/CPRM');
     await expect(page.getByTestId('landslide-sgb-note')).toBeVisible();
-    await page.waitForTimeout(1000);
 
     // #4 — Priority by neighborhood (OEF estimate): typology hue + intensity.
     await risk.click();
@@ -80,12 +76,10 @@ test.describe('COUGAR #1 — coordinator risk map (v2)', () => {
     await expect(risk).toContainText('OEF estimate');
     await expect(page.getByText('Priority (OEF estimate, from the PLAC)', { exact: false })).toBeVisible();
     await expect(page.getByText('Stronger fill = higher priority', { exact: false })).toBeVisible();
-    await page.waitForTimeout(1600);
 
     // Click the active view off → just outlines + markers.
     await risk.click();
     await expect(risk).toHaveAttribute('aria-pressed', 'false');
-    await page.waitForTimeout(1000);
   });
 
   test('"Organizations only": no hazard, no 2024 flood, bairros say only their name', async ({ page }) => {

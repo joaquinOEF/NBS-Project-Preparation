@@ -42,6 +42,5 @@ test.describe('COUGAR — map overlays use the catalog landslide layer', () => {
 
     // The 3-risk legend shows the landslide chip (now catalog-backed).
     await expect(page.getByTestId('map-hazard-chip-landslide')).toBeVisible();
-    await page.waitForTimeout(2500); // let tiles paint + hold for the video
   });
 });

@@ -86,14 +86,12 @@ test.describe('an org that finished Encontro 2, from a real export', () => {
     if (await pronto.count()) await pronto.click();
     await input.fill('terminamos');
     await input.press('Enter');
-    await page.waitForTimeout(2000);
-
-    // The door it must NOT be: the encontro it just finished.
-    await expect(page.getByTestId('button-encontro-2-start')).toHaveCount(0);
     // The door it must be — either the E3 preamble (once E3 has one) or the
     // in-chat banner. The guarantee is a way forward, not a given widget.
     const door = page.getByTestId('button-encontro-3-start').or(page.getByTestId('button-start-encontro-3'));
     await expect(door).toBeVisible({ timeout: 30_000 });
+    // The door it must NOT be: the encontro it just finished.
+    await expect(page.getByTestId('button-encontro-2-start')).toHaveCount(0);
 
     // ⚠️ And crossing it has to LOOK like crossing it. The Encontro 3 opener
     // was appended straight onto the Encontro 2 closing line — "Até lá!

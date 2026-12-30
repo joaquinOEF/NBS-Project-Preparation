@@ -61,6 +61,5 @@ test.describe('COUGAR — E2 simplified flood/heat/landslide risk legend', () =>
     // Toggling a chip turns the overlay off.
     await landslide.click();
     await expect(landslide).toHaveAttribute('aria-pressed', 'false');
-    await page.waitForTimeout(1500); // hold for the video
   });
 });
