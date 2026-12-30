@@ -50,7 +50,7 @@ export function GroupAssessment({ index, memberIds, orgs, destination, onDestina
     <details className="rounded-lg border border-border/70 px-2 py-1" data-testid={`assessment-${index}`}>
       <summary className="cursor-pointer text-[11.5px] font-medium">
         {t('orchestrator.assessment.title')}
-        <span className="ml-1.5 text-muted-foreground" data-testid={`assessment-count-${index}`}>{t('orchestrator.assessment.steps', { n: needed.length })}</span>
+        <span className="ml-1.5 text-muted-foreground" data-testid={`assessment-count-${index}`}>{t('orchestrator.assessment.steps', { n: needed.length, count: needed.length })}</span>
       </summary>
       <div className="space-y-2.5 py-2 text-[11.5px] leading-snug">
         {(ASSESSMENT_AUDIENCE as string) === 'oef' && (

@@ -111,8 +111,9 @@ export function callContextFrom(calls: CallInput[], platform: PlatformProposal[]
   return { notes, leftOut };
 }
 
-const brl = (n: number) => `R$ ${Math.round(n).toLocaleString('pt-BR')}`;
-export const askedText = (a: { low: number; high: number } | null) => !a ? null : a.low === a.high ? brl(a.low) : `${brl(a.low)} a ${brl(a.high)} (os arquivos divergem)`;
+const brl = (n: number, lang: 'pt' | 'en' = 'pt') => `R$ ${Math.round(n).toLocaleString(lang === 'en' ? 'en-US' : 'pt-BR')}`;
+export const askedText = (a: { low: number; high: number } | null, lang: 'pt' | 'en' = 'pt') => !a ? null : a.low === a.high ? brl(a.low, lang)
+  : `${brl(a.low, lang)} ${lang === 'en' ? 'to' : 'a'} ${brl(a.high, lang)} (${lang === 'en' ? 'the files disagree' : 'os arquivos divergem'})`;
 const partText = (p: NotePart) => `${p.name}${p.size || p.amount != null ? ` (${[p.size, p.amount != null ? `${brl(p.amount)} pedidos` : null].filter(Boolean).join(', ')})` : ''}`;
 export const landText = (l: CallNote['land']) => !l ? null : `${l.kind ?? 'situação informada'}${l.documented ? '' : ', sem documento de uso apresentado'}`;
 
@@ -250,7 +251,7 @@ export function missingAsk(text: string, notes: CallNote[]): string | null {
 
 /** One project as the pre-portfolio marks it under an organisation, outside the total. */
 export interface CallLine { label: string; title: string; asked: string | null; nature: string[]; corrected: boolean }
-export const callLine = (n: CallNote): CallLine => ({ label: n.label, title: n.title, asked: askedText(n.asked), nature: [...(n.shared ? [n.shared] : []), ...n.nature].map(p => p.name), corrected: n.corrected });
+export const callLine = (n: CallNote, lang: 'pt' | 'en' = 'pt'): CallLine => ({ label: n.label, title: n.title, asked: askedText(n.asked, lang), nature: [...(n.shared ? [n.shared] : []), ...n.nature].map(p => p.name), corrected: n.corrected });
 /** What the group's assessment reads of one project (shared/portfolio-assessment.ts). */
 export const callEvidence = (n: CallNote): import('./portfolio-assessment').CallEvidence => ({
   label: n.label, orgName: n.orgName, asked: n.asked, noLandDocument: !!n.land && !n.land.documented,

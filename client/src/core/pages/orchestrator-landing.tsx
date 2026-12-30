@@ -73,6 +73,8 @@ import {
 } from '@/core/components/ui/select';
 import { WorkshopCadence } from '@/core/components/orchestrator/WorkshopCadence';
 import { SupportInbox } from '@/core/components/orchestrator/SupportInbox';
+import { serverErrorText } from '@/core/lib/server-errors';
+import { hazardWords } from '@/core/lib/hazard-words';
 import { LanguageSwitcher } from '@/core/components/i18n/language-switcher';
 import { DataProvenanceDialog } from '@/core/components/maps/DataProvenanceDialog';
 import type { ProvenanceKey } from '@shared/data-provenance';
@@ -149,7 +151,7 @@ type CboDemoProject = {
     gapCount: number;
     coordinationItems: number;
     tested?: number;
-    visit?: { solutionId: string; summary: string } | null;
+    visit?: { solutionId: string; summary: string; summaryEn?: string } | null;
   };
   docPreview: { total: number; imageIds: string[]; filenames: string[]; teiaSprint: boolean };
   /** Persisted org maturity tier (EF-5): set by the agent at E1 close,
@@ -792,9 +794,9 @@ type RiskView = 'flood' | 'heat' | 'landslide' | 'risk';
 // hazards), so the three risk maps would be near-identical. See docs/arvc-official.md.
 const HAZARD_RASTER: Record<'flood' | 'heat' | 'landslide', { url: string; attribution: string }> = {
   // Flood + landslide: SGB susceptibility since 24 Nov 2026 (docs/sgb-suscetibilidade.md).
-  flood:     { url: SGB_SUSC_URL('sgb_flood_susc'),                                attribution: 'SGB/CPRM · suscetibilidade a inundação (2015)' },
-  heat:      { url: '/api/geospatial/arvc/arvc_heat_hazard/{z}/{x}/{y}.png',      attribution: 'PLAC/ARVC · ameaça de ondas de calor 2050' },
-  landslide: { url: SGB_SUSC_URL('sgb_landslide_susc'),                            attribution: 'SGB/CPRM · suscetibilidade a deslizamentos (2015)' },
+  flood:     { url: SGB_SUSC_URL('sgb_flood_susc'),                                attribution: 'orchestrator.map.credit.flood' },
+  heat:      { url: '/api/geospatial/arvc/arvc_heat_hazard/{z}/{x}/{y}.png',      attribution: 'orchestrator.map.credit.heat' },
+  landslide: { url: SGB_SUSC_URL('sgb_landslide_susc'),                            attribution: 'orchestrator.map.credit.landslide' },
 };
 
 // Legend ramps must MATCH what is painted on the map. All three overlays are now
@@ -1087,12 +1089,12 @@ function MapPanel({
             // name and nothing about priority.
             if (activeRiskRef.current === null) return `<b>${name}</b>`;
             const hazardWord = hazard
-              ? tt(`orchestrator.map.hazard.${hazard.toLowerCase()}`, { defaultValue: hazard.toLowerCase().replace(/_/g, ' + ') })
+              ? hazardWords(tt, hazard)
               : '';
             const proneHtml = p.landslideSusceptible
               ? `<br/><span style="color:${TYPOLOGY_COLORS.LANDSLIDE}">▨ ${tt('orchestrator.map.landslideProneTip', { defaultValue: 'landslide-prone terrain · slope stabilization' })}</span>`
               : '';
-            return `<b>${name}</b><br/>${hazardWord ? hazardWord + ' · ' : ''}${pop.toLocaleString()} ${tt('orchestrator.map.people', { defaultValue: 'people' })}<br/>${tt('orchestrator.map.priorityTip', { defaultValue: 'priority {{score}} (OEF estimate, from the PLAC)', score: score.toFixed(2) })}${proneHtml}`;
+            return `<b>${name}</b><br/>${hazardWord ? hazardWord + ' · ' : ''}${pop.toLocaleString(tt('common.numberLocale'))} ${tt('orchestrator.map.people', { defaultValue: 'people' })}<br/>${tt('orchestrator.map.priorityTip', { defaultValue: 'priority {{score}} (OEF estimate, from the PLAC)', score: score.toFixed(2) })}${proneHtml}`;
           };
           // Anchored (not sticky): a sticky tooltip follows the pointer and its
           // per-layer mouseout→close doesn't reliably fire when crossing a shared
@@ -1151,7 +1153,7 @@ function MapPanel({
       rasterLayerRef.current = L.tileLayer(cfg.url, {
         opacity: 0.6,
         maxNativeZoom: 14,
-        attribution: cfg.attribution,
+        attribution: tRef.current(cfg.attribution),
       }).addTo(map);
     }
     flood2024LayerRef.current?.bringToFront();
@@ -1177,7 +1179,7 @@ function MapPanel({
       flood2024LayerRef.current = L.geoJSON(fc, {
         interactive: false,
         style: { color: '#1d4ed8', weight: 1, opacity: 0.8, fillColor: '#60a5fa', fillOpacity: 0.45 },
-        attribution: 'Planet SkySat · inundação observada 06/05/2024 (zenodo.org/records/14662897)',
+        attribution: tRef.current('orchestrator.map.credit.may2024'),
       }).addTo(mapInstanceRef.current);
     };
     if (flood2024CacheRef.current) {
@@ -1472,7 +1474,7 @@ export default function OrchestratorLandingPage() {
       description: t('orchestrator.map.recruitDesc', {
         defaultValue: '{{hazard}} · {{pop}} people · priority {{score}} (OEF estimate, from the PLAC)',
         hazard: hazardLabel || '—',
-        pop: info.population.toLocaleString(),
+        pop: info.population.toLocaleString(t('common.numberLocale')),
         score: info.priorityScore.toFixed(2),
       }),
     });
@@ -1764,7 +1766,7 @@ export default function OrchestratorLandingPage() {
       return;
     }
     await unlockPhase([member.id], next);
-    toast({ title: t('orchestrator.cohort.phaseUnlocked', { defaultValue: `Phase ${next} unlocked`, phase: next }) });
+    toast({ title: t('orchestrator.cohort.phaseUnlocked', { defaultValue: 'Phase {{phase}} unlocked', phase: next }) });
   };
 
   // Coordinator clicked "Open for cohort". ONE server call now does both halves
@@ -1782,12 +1784,12 @@ export default function OrchestratorLandingPage() {
       variant: ok ? undefined : 'destructive',
       title: ok
         ? t('orchestrator.cohort.workshopOpened', {
-            defaultValue: `${workshop.name} opened for cohort`,
-            workshop: workshop.name,
+            defaultValue: '{{workshop}} opened for cohort',
+            workshop: t(`orchestrator.workshops.w${workshopIndex + 1}.name`, { defaultValue: workshop.name }),
           })
         : t('orchestrator.cohort.workshopOpenFailed', {
-            defaultValue: `Could not open ${workshop.name} — nothing was changed. Try again.`,
-            workshop: workshop.name,
+            defaultValue: 'Could not open {{workshop}} — nothing was changed. Try again.',
+            workshop: t(`orchestrator.workshops.w${workshopIndex + 1}.name`, { defaultValue: workshop.name }),
           }),
     });
   };
@@ -1807,7 +1809,7 @@ export default function OrchestratorLandingPage() {
       title: result
         ? t('orchestrator.cohort.workshopClosed', {
             defaultValue: '{{workshop}} closed — {{n}} org(s) re-locked',
-            workshop: workshop.name,
+            workshop: t(`orchestrator.workshops.w${workshopIndex + 1}.name`, { defaultValue: workshop.name }),
             n: result.relocked,
           })
         : t('orchestrator.cohort.workshopCloseFailed', { defaultValue: 'Could not close the workshop' }),
@@ -1915,7 +1917,7 @@ export default function OrchestratorLandingPage() {
   const handleCloneTest = async (m: FilesDrawerMember) => {
     const r = await cloneMember(m.id, { asOf: 'end-of-e2' });
     if ('error' in r) {
-      toast({ title: t('orchestrator.importOrg.failed', { defaultValue: 'Could not create the copy' }), description: r.error, variant: 'destructive' });
+      toast({ title: t('orchestrator.importOrg.failed', { defaultValue: 'Could not create the copy' }), description: serverErrorText(t, r.error), variant: 'destructive' });
       return;
     }
     setFilesMember(null);
@@ -1923,7 +1925,7 @@ export default function OrchestratorLandingPage() {
   };
   const handleImportCohort = async (bundle: unknown) => {
     const r = await importCohort(bundle);
-    if ('error' in r) return r.error;
+    if ('error' in r) return serverErrorText(t, r.error);
     toast({
       title: t('orchestrator.importCohort.done', { defaultValue: 'Cohort created: {{name}}', name: r.name }),
       description: r.failed.length ? t('orchestrator.importCohort.failedSome', { defaultValue: 'Not copied: {{names}}', names: r.failed.join(', ') }) : undefined,
@@ -1932,7 +1934,7 @@ export default function OrchestratorLandingPage() {
   };
   const handleImportOrg = async (input: { snapshot: unknown; orgName?: string; asOf: 'end-of-e2' | 'as-is' }) => {
     const r = await importMember(input);
-    if ('error' in r) return r.error;
+    if ('error' in r) return serverErrorText(t, r.error);
     openShare(memberInviteUrl(r.member), { kind: 'cbo', orgName: r.member.orgName });
     return null;
   };
@@ -2122,8 +2124,8 @@ export default function OrchestratorLandingPage() {
               {members.length > 0 && (
                 <span className="text-[11px] text-muted-foreground">
                   {t('orchestrator.cohort.memberCount', {
-                    defaultValue: '{{n}} CBOs',
-                    n: members.length,
+                    defaultValue: '{{count}} organisations',
+                    count: members.length,
                   })}
                 </span>
               )}
@@ -2145,6 +2147,8 @@ export default function OrchestratorLandingPage() {
                     <button
                       key={label}
                       type="button"
+                      // Before the group has loaded, a click would be saved on the default group.
+                      disabled={!cohort}
                       onClick={async () => {
                         await saveLanguage(val);
                         toast({

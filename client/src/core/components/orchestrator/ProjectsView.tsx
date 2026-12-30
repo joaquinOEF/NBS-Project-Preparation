@@ -148,7 +148,7 @@ export function ProjectsView({
                       <h3 className="truncate text-[15px] font-semibold leading-tight" data-testid="project-title">{p.title}</h3>
                     </div>
                     <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] tabular-nums text-muted-foreground">
-                      {t('orchestrator.projects.orgCount', { defaultValue: '{{n}} orgs', n: orgs.length })}
+                      {t('orchestrator.projects.orgCount', { defaultValue: '{{n}} orgs', n: orgs.length, count: orgs.length })}
                     </span>
                   </div>
                   <ul className="mt-2 space-y-0.5 text-[12.5px]" data-testid="project-orgs">

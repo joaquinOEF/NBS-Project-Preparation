@@ -11,6 +11,7 @@ import { cboFieldLabel, cboDisplayValue } from '@shared/cbo-field-catalog';
 import { useTranslation } from 'react-i18next';
 import { Loader2, FileText, Check, Paperclip, X } from 'lucide-react';
 import { Button } from '@/core/components/ui/button';
+import { serverErrorText } from '@/core/lib/server-errors';
 import type { DocumentMeta } from '@shared/document-schema';
 import { CBO_SECTIONS, isInternalCboField, type CboState } from '@shared/cbo-schema';
 import { parseVisit, visitOptions, visitSummary, sizedByUnits } from '@shared/e4-visit';
@@ -380,7 +381,7 @@ export function SkipToE4({ cohortSlug, memberId, phase, prompt, onDone }: { coho
       if (!r.ok) throw new Error((await r.json().catch(() => ({})))?.error ?? String(r.status));
       onDone();
     } catch (e: any) {
-      setError(String(e?.message ?? e));
+      setError(serverErrorText(t, e?.message ?? e));
     } finally { setBusy(false); setConfirming(false); }
   };
   return (
@@ -428,7 +429,7 @@ export function UndoSkipToE4({ cohortSlug, memberId, onDone }: { cohortSlug: str
       if (!r.ok) throw new Error(body?.error ?? String(r.status));
       onDone(Number(body.phase) || 2);
     } catch (e: any) {
-      setError(String(e?.message ?? e));
+      setError(serverErrorText(t, e?.message ?? e));
     } finally { setBusy(false); setConfirming(false); }
   };
   return (

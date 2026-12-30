@@ -1,4 +1,42 @@
 {
+  "serverErrors": {
+    "generic": "Não deu certo agora. Tente de novo.",
+    "adminOnly": "Só um admin pode fazer isso.",
+    "emailTaken": "Já existe uma coordenação com esse e-mail.",
+    "passwordShort": "A senha precisa de pelo menos 6 caracteres.",
+    "notSnapshot": "Esse arquivo não é a cópia de uma organização.",
+    "noSession": "A organização ainda não abriu o link dela.",
+    "noRecord": "A organização ainda não respondeu nada.",
+    "alreadyE4": "A organização já está no Encontro 4.",
+    "e1NotStarted": "A organização ainda não começou o Encontro 1.",
+    "notSkipped": "Esta organização não foi levada ao Encontro 4 pela coordenação.",
+    "prenoteClosed": "A proposta inicial já foi fechada."
+  },
+  "coordinatorLogin": {
+    "title": "Entrada da coordenação",
+    "lead": "Use o e-mail e a senha que a equipe da OEF enviou.",
+    "email": "E-mail",
+    "emailPlaceholder": "voce@organizacao.org",
+    "password": "Senha",
+    "signIn": "Entrar",
+    "signingIn": "Entrando…",
+    "wrong": "E-mail e senha não conferem. Confira e tente de novo.",
+    "failed": "Não deu para entrar agora. Tente de novo.",
+    "offline": "Sem resposta do servidor. Confira a conexão e tente de novo."
+  },
+  "hazardWords": {
+    "flood": "Inundação",
+    "heat": "Calor",
+    "landslide": "Deslizamento",
+    "low": "Risco baixo"
+  },
+  "osmPlaces": {
+    "osm_parks": "Parque",
+    "osm_schools": "Escola",
+    "osm_hospitals": "Hospital",
+    "osm_wetlands": "Área úmida",
+    "other": "Lugar"
+  },
   "login": {
     "title": "Bem-vindo ao NBS Project Builder",
     "subtitle": "Conecte sua conta CityCatalyst para acessar seus dados.",
@@ -230,11 +268,15 @@
     "cohort": {
       "addDate": "Adicionar data",
       "allUnlocked": "Todas as fases já liberadas",
-      "bulkList": "Lista de CBOs",
+      "bulkList": "Lista de organizações",
       "bulkListHint": "Uma por linha · `Nome da org, Bairro`",
+      "bulkParsedCount_one": "{{n}} pronta para convidar",
+      "bulkParsedCount_zero": "{{n}} prontas para convidar",
       "bulkParsedCount": "{{n}} prontas para convidar",
       "bulkProgress": "Convidando {{done}} de {{total}}…",
       "bulkSummaryDesc": "Toque em \"Abrir no WhatsApp\" em cada linha para enviar o convite, ou copie todas as mensagens de uma vez.",
+      "bulkSummaryTitle_one": "{{n}} convite pronto",
+      "bulkSummaryTitle_zero": "{{n}} convites prontos",
       "bulkSummaryTitle": "{{n}} convites prontos",
       "cboLinkDesc": "Compartilhe este link com {{org}}. É só abrir no celular para começar.",
       "cboLinkTitle": "Convite pronto",
@@ -252,10 +294,10 @@
       "copyLink": "Copiar link",
       "copyMessage": "Copiar mensagem",
       "create": "Criar grupo",
-      "createDesc": "Um grupo reúne os CBOs que você acompanha em um ciclo de encontros. Você gera um link de coordenação para voltar a ele quando quiser.",
+      "createDesc": "Um grupo reúne as organizações que você acompanha em um ciclo de encontros. Você gera um link de coordenação para voltar a ele quando quiser.",
       "createTitle": "Criar grupo",
       "delete": "Excluir grupo",
-      "deleteDesc": "Remove permanentemente este grupo e todos os CBOs convidados. O grupo padrão é recriado vazio. Isso não pode ser desfeito.",
+      "deleteDesc": "Remove permanentemente este grupo e todas as organizações convidadas. O grupo padrão é recriado vazio. Isso não pode ser desfeito.",
       "deleteDone": "Grupo excluído",
       "deleteTitle": "Excluir grupo?",
       "deleteTooltip": "Excluir este grupo por completo",
@@ -264,16 +306,16 @@
       "withAccess": "{{n}} de {{total}} organizações com acesso",
       "grantAccess": "Liberar acesso para as {{n}} que faltam",
       "heldOn": "Realizado em {{date}}",
-      "invite": "Convidar CBO",
+      "invite": "Convidar organização",
       "inviteAll": "Convidar {{n}}",
       "inviteAndCopy": "Convidar e gerar link",
-      "inviteDesc": "Adiciona um CBO ao seu grupo e gera um link privado para compartilhar. O CBO já começa pelo primeiro encontro.",
-      "inviteDescBulk": "Cole sua lista de CBOs — uma por linha, opcionalmente com o bairro após uma vírgula. Cada uma recebe um link privado.",
+      "inviteDesc": "Adiciona uma organização ao seu grupo e gera um link privado para compartilhar. A organização já começa pelo primeiro encontro.",
+      "inviteDescBulk": "Cole sua lista de organizações — uma por linha, opcionalmente com o bairro após uma vírgula. Cada uma recebe um link privado.",
       "inviteFailed": "Não foi possível criar o convite",
       "inviteModeBulk": "Colar uma lista",
       "inviteModeSingle": "Uma por vez",
-      "inviteTitle": "Convidar um CBO",
-      "inviteTitleBulk": "Convidar CBOs em massa",
+      "inviteTitle": "Convidar uma organização",
+      "inviteTitleBulk": "Convidar várias organizações",
       "langAuto": "Auto",
       "language": "Idioma",
       "languageAutoSet": "Idioma do grupo: automático (idioma do celular)",
@@ -282,7 +324,9 @@
       "load": "Carregar",
       "loadDesc": "Cole seu link ou código de coordenação. Use isto para voltar ao seu grupo de outro navegador ou dispositivo.",
       "loadTitle": "Carregar grupo existente",
-      "memberCount": "{{n}} CBOs",
+      "memberCount": "{{count}} organizações",
+      "memberCount_one": "{{count}} organização",
+      "memberCount_other": "{{count}} organizações",
       "modePilot": "Piloto",
       "neighborhood": "Bairro (opcional)",
       "new": "Novo grupo",
@@ -290,8 +334,8 @@
       "openForCohort": "Abrir para o grupo",
       "markStarted": "Marcar como iniciado",
       "stateOpenOnInvite": "Aberto no convite",
-      "phaseOneLabel": "Fase 1 — aberta aos CBOs no convite",
-      "phaseOneHint": "Os CBOs convidados já podem começar o Encontro 1 — ele abre junto com o convite, você não precisa abri-lo. Use “Marcar como iniciado” para registrar o encontro e avançar o grupo para o Encontro 2.",
+      "phaseOneLabel": "Fase 1 — aberta às organizações no convite",
+      "phaseOneHint": "As organizações convidadas já podem começar o Encontro 1 — ele abre junto com o convite, você não precisa abri-lo. Use “Marcar como iniciado” para registrar o encontro e avançar o grupo para o Encontro 2.",
       "openWhatsApp": "Abrir no WhatsApp",
       "orgName": "Nome da organização",
       "previewMessage": "Pré-visualizar mensagem",
@@ -300,7 +344,7 @@
       "provisionDone": "Grupo criado — {{email}} já pode acessar",
       "provisionTitle": "Novo grupo + coordenação",
       "reset": "Reiniciar",
-      "resetDesc": "Remove todos os CBOs convidados e zera o progresso dos encontros. O grupo em si permanece. Isso não pode ser desfeito.",
+      "resetDesc": "Remove todas as organizações convidadas e zera o progresso dos encontros. O grupo em si permanece. Isso não pode ser desfeito.",
       "resetDone": "Grupo reiniciado",
       "resetTitle": "Reiniciar grupo?",
       "resetTooltip": "Limpar membros e recomeçar",
@@ -323,7 +367,7 @@
       "closeWorkshopConfirm": "Clica de novo pra fechar pro grupo",
       "workshopClosed": "{{workshop}} fechado — {{n}} organização(ões) bloqueada(s) de novo",
       "workshopCloseFailed": "Não foi possível fechar o encontro",
-      "workshopOpenFailed": "Não foi possível abrir ${workshop.name} — nada foi alterado. Tente novamente.",
+      "workshopOpenFailed": "Não foi possível abrir {{workshop}} — nada foi alterado. Tente novamente.",
       "namePlaceholder": "Grupo Vila Flores",
       "openPlaceholder": "https://…/orchestrator?coord=… ou só o código",
       "passwordPlaceholder": "mín. 6 caracteres"
@@ -332,14 +376,14 @@
       "headerEyebrow": "Visão da articuladora",
       "headerTitle": "Portfólio de projetos comunitários",
       "codesignBannerTitle": "Protótipo inicial — ajude a desenhar essa visão.",
-      "codesignBannerBody": "Quatro OBCs ilustrativas em diferentes pontos do diagnóstico. Diga o que está faltando, o que não é útil e o que uma articuladora realmente precisaria ver aqui.",
+      "codesignBannerBody": "Quatro organizações ilustrativas em diferentes pontos do diagnóstico. Diga o que está faltando, o que não é útil e o que uma articuladora realmente precisaria ver aqui.",
       "pipeline": {
         "sitesMapped": "Locais mapeados",
         "profilesInProgress": "Perfis em andamento",
         "profilesComplete": "Perfis completos"
       },
       "portfolioTitle": "Projetos comunitários",
-      "portfolioSubtitle": "Cada OBC está em algum ponto do diagnóstico. Passe o mouse sobre um card para localizar o ponto no mapa.",
+      "portfolioSubtitle": "Cada organização está em algum ponto do diagnóstico. Passe o mouse sobre um card para localizar o ponto no mapa.",
       "locationPending": "Local pendente",
       "siteDeferred": "Local a definir — nível de bairro",
       "sectionsLabel": "Seções concluídas",
@@ -383,11 +427,11 @@
       "toastBody": "Na Fase 3, clicar aqui abriria o espaço de {{project}}.",
       "path": {
         "hasIdea": "Tem ideia",
-        "hasIdeaFull": "O CBO chegou com uma ideia específica de projeto SbN em mente",
+        "hasIdeaFull": "A organização chegou com uma ideia específica de projeto SbN em mente",
         "hasProject": "Projeto definido",
-        "hasProjectFull": "O CBO chegou com um projeto SbN selecionado e delimitado — mais maduro / pronto para implementar",
+        "hasProjectFull": "A organização chegou com um projeto SbN selecionado e delimitado — mais maduro / pronto para implementar",
         "needsHelp": "Quer descobrir",
-        "needsHelpFull": "O CBO quer ajuda para descobrir um projeto — precisa de mais acompanhamento"
+        "needsHelpFull": "A organização quer ajuda para descobrir um projeto — precisa de mais acompanhamento"
       },
       "support": {
         "pendingChip": "{{n}} pendência(s)",
@@ -403,6 +447,12 @@
       "updatedAgo": "Atualizado há {{count}} dia(s)"
     },
     "map": {
+      "credit": {
+        "flood": "SGB/CPRM · suscetibilidade a inundação (2015)",
+        "heat": "PLAC/ARVC · ameaça de ondas de calor 2050",
+        "landslide": "SGB/CPRM · suscetibilidade a deslizamentos (2015)",
+        "may2024": "Planet SkySat · inundação observada em 06/05/2024 (zenodo.org/records/14662897)"
+      },
       "flood": "Suscetibilidade a inundação (SGB)",
       "heat": "Ameaça de ondas de calor",
       "high": "alto",
@@ -455,18 +505,18 @@
       "notePlaceholder": "Nota interna (opcional)",
       "openProfile": "Ver perfil",
       "resolved": "Resolvido {{when}}",
-      "subtitle": "Inbox da coordenação",
+      "subtitle": "Caixa de entrada da coordenação",
       "title": "Pedidos de apoio"
     },
     "workshops": {
       "w1": {
         "name": "Encontro 1 — Quem somos",
-        "description": "O CBO se apresenta: missão, equipe, estrutura, projetos anteriores e os grupos da comunidade que atende. O agente captura a identidade organizacional central e pontua capacidade de execução + experiência técnica.",
-        "expectedOutput": "Um perfil organizacional completo (10 campos) com duas notas de maturidade registradas. O CBO também declara seu caminho — tem um projeto SbN selecionado, uma ideia em mente, ou quer ajuda para descobrir um."
+        "description": "A organização se apresenta: missão, equipe, estrutura, projetos anteriores e os grupos da comunidade que atende. O agente captura a identidade organizacional central e pontua capacidade de execução + experiência técnica.",
+        "expectedOutput": "Um perfil organizacional completo (10 campos) com duas notas de maturidade registradas. A organização também declara seu caminho — tem um projeto SbN selecionado, uma ideia em mente, ou quer ajuda para descobrir um."
       },
       "w2": {
         "name": "Encontro 2 — Seu território",
-        "description": "Seleção de local conforme o caminho. O CBO vê exemplos brasileiros de SbN, abre um mapa interativo do seu bairro, escolhe o local específico onde quer atuar, ordena os riscos climáticos e descreve a posse da terra e o enraizamento comunitário.",
+        "description": "Seleção de local conforme o caminho. A organização vê exemplos brasileiros de SbN, abre um mapa interativo do seu bairro, escolhe o local específico onde quer atuar, ordena os riscos climáticos e descreve a posse da terra e o enraizamento comunitário.",
         "expectedOutput": "Um local de projeto definido (coordenadas ou polígono) com a ordenação de risco primário/secundário, categoria de posse da terra e um detalhamento do engajamento comunitário. Mais duas notas de maturidade: Controle do Local + Enraizamento Comunitário."
       },
       "w3": {
@@ -481,12 +531,12 @@
       },
       "w5": {
         "name": "Encontro 5 — Resultados e evidências",
-        "description": "O CBO envia documentos, fotos e links que comprovam o que descreveu. O agente consolida tudo no quadro final de maturidade e destaca os sinais de prioridade.",
-        "expectedOutput": "Um quadro de maturidade completo (9 métricas + 6 sinais de prioridade) e um pacote de evidências (documentos, fotos, cartas de parceria, dados de linha de base). O perfil do CBO está pronto para revisão."
+        "description": "A organização envia documentos, fotos e links que comprovam o que descreveu. O agente consolida tudo no quadro final de maturidade e destaca os sinais de prioridade.",
+        "expectedOutput": "Um quadro de maturidade completo (9 métricas + 6 sinais de prioridade) e um pacote de evidências (documentos, fotos, cartas de parceria, dados de linha de base). O perfil da organização está pronto para revisão."
       },
       "w6": {
         "name": "Encontro 6 — Encerramento e revisão",
-        "description": "Revisão final do perfil do projeto com a coordenação. O CBO ajusta o que quiser antes de exportar e recebe a nota conceito do projeto, que pode ser compartilhada com financiadores e parceiros.",
+        "description": "Revisão final do perfil do projeto com a coordenação. A organização ajusta o que quiser antes de exportar e recebe a nota conceito do projeto, que pode ser compartilhada com financiadores e parceiros.",
         "expectedOutput": "Uma nota conceito do projeto exportada (PDF ou markdown) pronta para compartilhar. Um plano claro de próximos passos: quais financiadores procurar, quais autorizações buscar, quais parceiros técnicos envolver."
       }
     },
@@ -508,11 +558,11 @@
     },
     "memberRemove": {
       "chip": "Remover",
-      "chipTooltip": "Remover esta organização da coorte",
-      "title": "Remover {{org}} da coorte?",
-      "desc": "Remove esta organização da coorte: o link de convite deixa de funcionar e a conversa e o progresso são apagados. Os documentos enviados são mantidos e voltam se você convidar o mesmo nome de organização de novo. Não dá para desfazer.",
+      "chipTooltip": "Remover esta organização do grupo",
+      "title": "Remover {{org}} do grupo?",
+      "desc": "Remove esta organização do grupo: o link de convite deixa de funcionar e a conversa e o progresso são apagados. Os documentos enviados são mantidos e voltam se você convidar o mesmo nome de organização de novo. Não dá para desfazer.",
       "confirm": "Sim, remover esta org",
-      "done": "{{org}} removida da coorte",
+      "done": "{{org}} removida do grupo",
       "failed": "Não foi possível remover {{org}}"
     },
     "views": {
@@ -536,8 +586,10 @@
       "emptyBody": "Dê um nome ao projeto e escolha as organizações que fazem parte. O link e a conversa compartilhada são criados junto, prontos para enviar.",
       "eyebrow": "Projeto",
       "archived": "Arquivado",
+      "orgCount_one": "{{n}} org",
+      "orgCount_zero": "{{n}} orgs",
       "orgCount": "{{n}} orgs",
-      "missingOrgs": "{{n}} organização(ões) já não está(ão) no cohort",
+      "missingOrgs": "{{n}} organização(ões) já não está(ão) no grupo",
       "link": "Link",
       "openChat": "Abrir conversa",
       "brief": "Resumo (PDF)",
@@ -563,7 +615,7 @@
     },
     "importOrg": {
       "title": "Importar uma organização",
-      "desc": "Cole um snapshot (o JSON de \"snapshot\" de uma organização, daqui ou de outro ambiente). Uma organização NOVA é criada a partir dele, com link próprio. A original nunca é tocada, os contatos não viajam e a cópia fica fora da análise de sinergias.",
+      "desc": "Cole a cópia de uma organização (o arquivo JSON exportado, daqui ou de outro ambiente). Uma organização NOVA é criada a partir dele, com link próprio. A original nunca é tocada, os contatos não viajam e a cópia fica fora da análise de sinergias.",
       "preview": "{{name}} · {{fields}} respostas · {{messages}} mensagens · {{docs}} documentos",
       "name": "Nome da cópia (opcional)",
       "asOf": "De onde a cópia começa",
@@ -571,7 +623,7 @@
       "asIs": "Como está",
       "submit": "Criar a cópia",
       "failed": "Não foi possível criar a cópia",
-      "tooltip": "Criar uma organização de teste a partir do snapshot de uma real",
+      "tooltip": "Criar uma organização de teste a partir da cópia de uma real",
       "button": "Importar org"
     },
     "publication": {
@@ -597,6 +649,8 @@
     },
     "assessment": {
       "title": "O que tem e o que falta",
+      "steps_one": "{{n}} próximo passo",
+      "steps_zero": "{{n}} próximos passos",
       "steps": "{{n}} próximos passos",
       "internal": "Só a equipe OEF vê esta parte, por enquanto. As regras estão em revisão.",
       "prepareFor": "Preparar para",
@@ -646,6 +700,8 @@
       "print": "Projetos sugeridos (PDF)",
       "confirm": "Criar estes projetos",
       "resuggest": "Sugerir de novo",
+      "totals_one": "{{n}} projeto · estimativa somada {{range}}",
+      "totals_zero": "{{n}} projetos · estimativa somada {{range}}",
       "totals": "{{n}} projetos · estimativa somada {{range}}",
       "namePlaceholder": "Nome do projeto",
       "writing": "escrevendo por que juntas…",
@@ -653,6 +709,8 @@
       "suggestedName": "Nome sugerido",
       "noBudget": "sem estimativa",
       "unpriced": "sem valor: {{names}}",
+      "plans_one": "{{n}} conexão com planos",
+      "plans_zero": "{{n}} conexões com planos",
       "plans": "{{n}} conexões com planos",
       "unvisited": "sem visita: {{n}}",
       "pilot": "escala piloto: {{n}}",
@@ -680,6 +738,8 @@
       "trayHint": "entram nas sugestões quando fecharem o Encontro 4",
       "createTitle": "Sugerir projetos em conjunto",
       "createLede": "A plataforma agrupa as organizações com proposta inicial em projetos coletivos, escreve por que cada grupo faz sentido e liga cada projeto aos planos da cidade. Roda uma vez e fica salvo; depois vocês movem, nomeiam e confirmam.",
+      "readyCount_one": "{{n}} organização com proposta inicial, pronta para agrupar.",
+      "readyCount_zero": "{{n}} organizações com proposta inicial, prontas para agrupar.",
       "readyCount": "{{n}} organizações com proposta inicial, prontas para agrupar.",
       "generate": "Sugerir projetos",
       "generatedAt": "Gerado em {{when}}",
@@ -751,15 +811,15 @@
       "running": "Simulando…"
     },
     "importCohort": {
-      "done": "Coorte criada: {{name}}",
+      "done": "Grupo criado: {{name}}",
       "failedSome": "Não copiadas: {{names}}",
-      "adminOnly": "Só um admin pode importar uma coorte inteira.",
-      "preview": "Coorte “{{name}}” · {{members}} organizações · {{messages}} mensagens · {{docs}} documentos. Uma NOVA coorte é criada com todas elas, como estão, na análise.",
-      "submit": "Criar a coorte"
+      "adminOnly": "Só um admin pode importar um grupo inteiro.",
+      "preview": "Grupo “{{name}}” · {{members}} organizações · {{messages}} mensagens · {{docs}} documentos. Um NOVO grupo é criado com todas elas, como estão, na análise.",
+      "submit": "Criar o grupo"
     },
     "exportCohort": {
-      "tooltip": "Baixa todas as organizações como estão (sem contatos) — para importar como coorte de teste em outro ambiente",
-      "button": "Exportar coorte"
+      "tooltip": "Baixa todas as organizações como estão (sem contatos) — para importar como grupo de teste em outro ambiente",
+      "button": "Exportar grupo"
     },
     "advanced": {
       "toggle": "Ferramentas avançadas"
@@ -814,8 +874,8 @@
     "sampleDataBadge": "Dados de Exemplo"
   },
   "header": {
-    "title": "Project Builder: Soluções NBS",
-    "iconAlt": "Ícone de Soluções NBS",
+    "title": "Project Builder: Soluções Baseadas na Natureza",
+    "iconAlt": "Ícone de Soluções Baseadas na Natureza",
     "oefLogoAlt": "OpenEarth Foundation"
   },
   "navigation": {
@@ -1037,7 +1097,7 @@
       "maintainer": "Mantenedor",
       "verifier": "Verificador",
       "omCostBand": "Faixa de Custo de O&M",
-      "nbsParams": "Parâmetros NBS",
+      "nbsParams": "Parâmetros da SbN",
       "establishment": "Estabelecimento",
       "months": "meses",
       "maintenance": "Manutenção",
@@ -1511,6 +1571,10 @@
     "projects": "Projetos"
   },
   "common": {
+    "numberLocale": "pt-BR",
+    "zoomIn": "Aproximar",
+    "zoomOut": "Afastar",
+    "notifications": "Avisos",
     "loading": "Carregando...",
     "back": "Voltar",
     "next": "Próximo",
@@ -1642,7 +1706,7 @@
     },
     "taskPlanTitle": "Construtor de Plano de Tarefas",
     "taskPlanDescription": "Defina tarefas de manutenção, frequências e responsabilidades",
-    "nbsEstablishment": "Período de Estabelecimento NBS",
+    "nbsEstablishment": "Período de Estabelecimento da SbN",
     "establishmentPeriod": "Período de Estabelecimento",
     "months": "meses",
     "maintenanceIntensity": "Intensidade de Manutenção",
@@ -1756,7 +1820,7 @@
     "stakeholderType": "Tipo de Organização",
     "contactName": "Pessoa de Contato",
     "contactNamePlaceholder": "Nome do contato principal...",
-    "contactEmail": "Email de Contato",
+    "contactEmail": "E-mail de contato",
     "contactEmailPlaceholder": "email@exemplo.com",
     "stakeholderConfirmed": "Parte interessada confirmada para esta função",
     "stakeholderAdded": "Parte Interessada Adicionada",
@@ -2167,7 +2231,7 @@
       "serviceContractBestWhen": "Melhor quando entregas de serviço claras podem ser definidas",
       "landValueCaptureBestWhen": "Melhor quando a área do projeto tem potencial de desenvolvimento",
       "blendedFinanceBestWhen": "Melhor quando o projeto precisa de capital catalítico para mitigação de riscos",
-      "creditAddonBestWhen": "Melhor quando NBS pode gerar créditos de carbono/ecossistema verificados",
+      "creditAddonBestWhen": "Melhor quando a SbN pode gerar créditos de carbono/ecossistema verificados",
       "insuranceLinkedBestWhen": "Melhor quando o projeto reduz riscos climáticos seguráveis",
       "publicCapexBestWhen": "Melhor quando a cidade tem classificação de crédito de investimento",
       "dfiLoanBestWhen": "Melhor quando o projeto atende aos critérios de elegibilidade da IFD",
@@ -2477,7 +2541,7 @@
     "copiedToClipboard": "Conteúdo copiado para a área de transferência",
     "copyFailed": "Falha ao copiar para a área de transferência",
     "usingSampleData": "Usando Dados de Exemplo",
-    "usingSampleDataHint": "Nenhuma intervenção de site salva ainda. Estas são zonas de exemplo para exploração. Complete o módulo Site Explorer para usar seus próprios dados.",
+    "usingSampleDataHint": "Nenhuma intervenção de local salva ainda. Estas são zonas de exemplo para exploração. Complete o módulo Site Explorer para usar seus próprios dados.",
     "bundlesDescriptionExpanded": "Selecione zonas de intervenção e revise as intervenções específicas para cada uma",
     "interventions": "intervenções",
     "zones": "Zonas",
@@ -2575,7 +2639,7 @@
       "prior_projects": "Projetos Anteriores",
       "contact_name": "Nome do Contato",
       "contact_role": "Cargo do Contato",
-      "contact_email": "Email do Contato",
+      "contact_email": "E-mail do contato",
       "contact_phone": "Telefone do Contato",
       "neighborhood": "Bairro",
       "site_name": "Nome do Local",
@@ -2620,7 +2684,7 @@
       "documents_produced": "Documentos",
       "data_collected": "Dados Coletados",
       "monitoring_results": "Resultados de Monitoramento",
-      "community_feedback": "Feedback da Comunidade",
+      "community_feedback": "Retorno da comunidade",
       "challenges": "Desafios",
       "links": "Links",
       "photos": "Fotos",
@@ -2763,6 +2827,7 @@
     }
   },
   "mapMicroapp": {
+    "floodBreakdown": "Inundação P·E·V",
     "tourNext": "Próximo risco",
     "tourToZone": "Escolher meu bairro",
     "useWholeBairro": "Usar o bairro todo",
@@ -3084,7 +3149,7 @@
     "groupMore": "O que ganham juntas ({{synergies}}) e cuidados ({{cautions}})",
     "zipTitle": "Tudo em uma pasta",
     "zipText": "Planilha, relatório, projetos sugeridos, perfil de cada organização, candidaturas com os arquivos originais e um texto para usar com IA. Editem, imprimam ou enviem como preferirem.",
-    "zipNote": "Emails e telefones guardados na plataforma ficam de fora. Os arquivos originais vão como foram adicionados: confiram antes de enviar a alguém.",
+    "zipNote": "E-mails e telefones guardados na plataforma ficam de fora. Os arquivos originais vão como foram adicionados: confiram antes de enviar a alguém.",
     "zipButton": "Baixar tudo (ZIP)",
     "useHint": "Tudo desta página para levar, e um relatório do que as organizações têm em comum.",
     "nOrgs_one": "{{count}} organização",

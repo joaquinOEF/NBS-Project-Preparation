@@ -12,6 +12,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Bookmark, BookmarkCheck, MapPin, Calendar, ChevronDown, ChevronUp } from 'lucide-react';
 import type { NbsShowcaseCard as Card, ShowcasePlaceholder } from '@shared/nbs-showcase-cards';
+import { showcaseLicense } from '@shared/nbs-showcase-cards';
 
 const GRADIENTS: Record<ShowcasePlaceholder['gradient'], string> = {
   flood: 'linear-gradient(135deg, #cffafe 0%, #67e8f9 100%)',
@@ -24,7 +25,7 @@ const HAZARD_LABELS = {
   en: { flood: 'flood', heat: 'heat', biodiversity: 'biodiv', mixed: 'mixed' },
 };
 
-function CardThumbnail({ card }: { card: Card }) {
+function CardThumbnail({ card, lang }: { card: Card; lang: 'pt' | 'en' }) {
   if (card.photo) {
     return (
       <div className="relative h-32 w-full overflow-hidden bg-muted">
@@ -35,7 +36,7 @@ function CardThumbnail({ card }: { card: Card }) {
           loading="lazy"
         />
         <div className="absolute bottom-0 right-0 px-1.5 py-0.5 bg-black/50 text-[8px] text-white font-medium tracking-tight">
-          {card.photo.photographer} · {card.photo.license}
+          {card.photo.photographer} · {showcaseLicense(card.photo.license, lang)}
         </div>
       </div>
     );
@@ -79,7 +80,7 @@ export function NbsShowcaseCardItem({
       }`}
       data-testid={`showcase-card-${card.id}`}
     >
-      <CardThumbnail card={card} />
+      <CardThumbnail card={card} lang={lang} />
 
       <div className="p-3 space-y-1.5">
         <div className="flex items-start justify-between gap-2">

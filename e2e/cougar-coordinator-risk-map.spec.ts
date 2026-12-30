@@ -82,7 +82,7 @@ test.describe('COUGAR #1 — coordinator risk map (v2)', () => {
     await expect(risk).toHaveAttribute('aria-pressed', 'false');
   });
 
-  test('"Organizations only": no hazard, no 2024 flood, bairros say only their name', async ({ page }) => {
+  test('"Organisations only": no hazard, no 2024 flood, bairros say only their name', async ({ page }) => {
     const api = new TestApi(page.request);
     await api.createCoordinator({ email: `map-orgs-${randomUUID()}@e2e.test`, password: 'map-pass-123', name: 'Orgs' });
     await page.goto('/orchestrator');
@@ -92,7 +92,7 @@ test.describe('COUGAR #1 — coordinator risk map (v2)', () => {
     const orgs = page.getByTestId('risk-view-orgs');
     const flood = page.getByTestId('risk-view-flood');
     const flood2024 = page.getByTestId('risk-view-flood2024');
-    await expect(orgs).toHaveText(/Organizations only/);
+    await expect(orgs).toHaveText(/Organisations only/);
     await expect(orgs).toHaveAttribute('aria-pressed', 'false');
 
     await flood2024.click();

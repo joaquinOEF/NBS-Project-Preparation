@@ -291,7 +291,7 @@ export function PreportfolioBoard({ cohortSlug, onConfirmed }: { cohortSlug: str
             {t('orchestrator.preportfolio.createLede', { defaultValue: 'A plataforma agrupa as organizações com proposta inicial em projetos coletivos, escreve por que cada grupo faz sentido e liga cada projeto aos planos da cidade. Roda uma vez e fica salvo; depois vocês movem, nomeiam e confirmam.' })}
           </p>
           <p className="mt-1 text-[12.5px]" data-testid="preportfolio-ready-count">
-            {t('orchestrator.preportfolio.readyCount', { defaultValue: '{{n}} organizações com proposta inicial prontas para agrupar.', n: board.readyCount })}
+            {t('orchestrator.preportfolio.readyCount', { defaultValue: '{{n}} organizações com proposta inicial prontas para agrupar.', n: board.readyCount, count: board.readyCount })}
           </p>
         </div>
         <details><summary className="cursor-pointer text-[12.5px] text-muted-foreground hover:text-foreground" data-testid="preportfolio-options">{t('projectsPage.moreOptions')}</summary><div className="mt-2">{options}</div></details>
@@ -356,7 +356,7 @@ export function PreportfolioBoard({ cohortSlug, onConfirmed }: { cohortSlug: str
       <p className="text-[12.5px]" data-testid="preportfolio-totals">
         {t('orchestrator.preportfolio.totals', {
           defaultValue: '{{n}} projetos · estimativa somada {{range}}',
-          n: totals.projects,
+          n: totals.projects, count: totals.projects,
           range: totals.high ? `${brl(totals.low)}–${brl(totals.high)}` : '—',
         })}
       </p>
@@ -419,7 +419,7 @@ export function PreportfolioBoard({ cohortSlug, onConfirmed }: { cohortSlug: str
                   <button type="button" onClick={() => setPlansOpen(p => ({ ...p, [g.id]: !p[g.id] }))} aria-expanded={!!plansOpen[g.id]}
                     className="rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-violet-800 hover:bg-violet-100 dark:bg-violet-950/40 dark:text-violet-300"
                     data-testid={`preportfolio-plans-${gi}`}>
-                    {t('orchestrator.preportfolio.plans', { defaultValue: '{{n}} conexões com planos', n: card.planLinks.length })} {plansOpen[g.id] ? '▴' : '▾'}
+                    {t('orchestrator.preportfolio.plans', { defaultValue: '{{n}} conexões com planos', n: card.planLinks.length, count: card.planLinks.length })} {plansOpen[g.id] ? '▴' : '▾'}
                   </button>
                 )}
                 {card.unvisited.length > 0 && <span className="rounded-full border border-dashed border-amber-300 px-2 py-0.5 text-amber-800 dark:text-amber-300">{t('orchestrator.preportfolio.unvisited', { defaultValue: 'sem visita: {{n}}', n: card.unvisited.length })}</span>}

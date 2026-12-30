@@ -363,6 +363,8 @@ export type MemberW3Signal = {
   gapCount: number;
   /** What each open point is — the card says "N pontos a resolver" and lists them. */
   gaps: string[];
+  gapsEn?: string[];
+  unblockedByEn?: string | null;
   /** Items proposed for the COORDINATION rather than the organisation: the
    *  coordinator's actual queue out of this workshop. */
   coordinationItems: number;
@@ -384,7 +386,7 @@ export type MemberW3Signal = {
    * (shared/e4-visit.ts) — the roster shows which organisations go into
    * Encontro 4 with a checked solution and which will pick on their own.
    */
-  visit: { solutionId: string; summary: string } | null;
+  visit: { solutionId: string; summary: string; summaryEn: string } | null;
   /** Each solution tried and how they reacted — the card's "Testou:" line. Every era of record (shared/recorded-solutions.ts). */
   tests: Array<{ id: string; reaction: string | null }>;
   /** Which encontros closed, by their own markers — the card's 1–6 dots and its "próximo passo". */
@@ -423,7 +425,7 @@ function w3SignalFrom(sections: CboState['sections'], phase = 0): MemberW3Signal
   const testedIds = (realTests.length ? realTests : allTests).map(t => t.solutionId);
   const tested = testedIds.length;
   const v = parseVisit(type._visit_json);
-  const visit = v ? { solutionId: v.solutionId, summary: visitSummary(v, 'pt') } : null;
+  const visit = v ? { solutionId: v.solutionId, summary: visitSummary(v, 'pt'), summaryEn: visitSummary(v, 'en') } : null;
   const closed = {
     e2: encontroClosed({ sections, maturityScores: [] } as any, 2),
     e3: encontroClosed({ sections, maturityScores: [] } as any, 3),
@@ -448,22 +450,27 @@ function w3SignalFrom(sections: CboState['sections'], phase = 0): MemberW3Signal
   const areaM2 = Number(site.site_area_m2) || 0;
   const impact = asRecord('impact_monitoring');
   const detailed = !!(type.construction_model || type.justification_why_here || impact.baseline_condition);
-  const dossier = buildDossier({
+  const dossierInput = {
     site,
     org: asRecord('org_profile'),
     solutions,
     ...(areaM2 ? { areaM2 } : {}),
     w3: { ...type, ...asRecord('impact_monitoring'), ...asRecord('operations_sustain') },
-  }, 'pt');
+  };
+  const dossier = buildDossier(dossierInput, 'pt');
+  // The same reading in English, for a coordinator whose screen is in English.
+  const inEnglish = buildDossier(dossierInput, 'en');
   const state = portfolioState(dossier.verdicts);
   return {
     state,
     unblockedBy: dossier.verdicts.find(v => v.state === state)?.unblockedBy ?? null,
+    unblockedByEn: inEnglish.verdicts.find(v => v.state === state)?.unblockedBy ?? null,
     capacity: dossier.capacity.grade,
     solutions,
     areaM2: areaM2 || null,
     gapCount: dossier.gaps.length,
     gaps: dossier.gaps,
+    gapsEn: inEnglish.gaps,
     coordinationItems: dossier.items.filter(i => i.owner === 'coordination').length,
     tested,
     testedIds,
@@ -832,7 +839,7 @@ export function registerCohortRoutes(app: Express): void {
       const prenote = data.prenotes.get(m.id)!;
       const orgName = org.orgName;
       const notes = notesFor(data.calls, [m.id]);
-      if (notes.length) { data.notes.set(m.id, notes); org.calls = notes.map(callLine); if (org.evidence) org.evidence.calls = notes.map(callEvidence); }
+      if (notes.length) { data.notes.set(m.id, notes); org.calls = notes.map(n => callLine(n, lang)); if (org.evidence) org.evidence.calls = notes.map(callEvidence); }
       const facts = prenoteFacts(orgName, prenote, notes);
       data.fingerprints.set(m.id, createHash('sha1').update(facts).update(prenote.solution?.id ?? '-').digest('hex').slice(0, 12));
       if (prenote.solution) {
@@ -860,7 +867,7 @@ export function registerCohortRoutes(app: Express): void {
       if (tracts) unit.censusTracts = tracts; else delete unit.censusTracts;
       unit.evidence = jointEvidence(evidenceFrom(joint.context.sections(joint.projectState), null), own.flatMap(o => (o.evidence ? [o.evidence] : [])));
       const notes = notesFor(data.calls, own.map(o => o.memberId));
-      if (notes.length) { data.notes.set(unit.memberId, notes); unit.calls = notes.map(callLine); unit.evidence.calls = notes.map(callEvidence); } else delete unit.calls;
+      if (notes.length) { data.notes.set(unit.memberId, notes); unit.calls = notes.map(n => callLine(n, lang)); unit.evidence.calls = notes.map(callEvidence); } else delete unit.calls;
       const storedLinks = (notes.length && callLinks[unit.memberId]) || parsePlanLinks(String((projectSectionsOf(p.cboStateId) as any)?.intervention_type?.fields?._plan_links_json?.value ?? ''));
       if (storedLinks) unit.planLinks = storedLinks.links; else delete unit.planLinks;
       for (const o of own) {
@@ -2944,7 +2951,7 @@ export function registerCohortRoutes(app: Express): void {
   // Admin only: a cohort is created. Every organisation keeps its name and lands
   // AS IT IS, in the analysis unless it was kept out of it at the source.
   app.post('/api/cohort/import', wrap(async (req, res) => {
-    if (reqCoordinator(req)?.cohortId) { res.status(403).json({ error: 'Só um admin pode importar uma coorte inteira — only an admin can import a whole cohort.' }); return; }
+    if (reqCoordinator(req)?.cohortId) { res.status(403).json({ error: 'only an admin can import a whole cohort' }); return; }
     let bundle: ReturnType<typeof parseBundle>;
     try { bundle = parseBundle(req.body?.bundle); }
     catch (e: any) { res.status(400).json({ error: e?.message || 'not a cohort file' }); return; }

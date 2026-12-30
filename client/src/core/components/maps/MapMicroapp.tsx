@@ -1,3 +1,4 @@
+import { hazardWords } from '@/core/lib/hazard-words';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -615,7 +616,7 @@ export default function MapMicroapp({
       maxZoom: 19, maxNativeZoom: BASEMAPS.satellite.maxNativeZoom, attribution: BASEMAPS.satellite.attribution,
     });
     politicalBaseRef.current.addTo(map);
-    L.control.zoom({ position: 'bottomright' }).addTo(map);
+    L.control.zoom({ position: 'bottomright', zoomInTitle: t('common.zoomIn'), zoomOutTitle: t('common.zoomOut') }).addTo(map);
     mapRef.current = map;
     onReady?.();
     setMapReady(true);
@@ -839,7 +840,7 @@ export default function MapMicroapp({
               // Rich tooltip with name, risks, poverty, priority
               const name = p.neighbourhoodName || p.neighbourhood_name;
               const pop =
-                (p.populationTotal || p.population_total)?.toLocaleString() ||
+                (p.populationTotal || p.population_total)?.toLocaleString(t('common.numberLocale')) ||
                 '?';
               const poverty =
                 p.povertyRate != null
@@ -856,7 +857,7 @@ export default function MapMicroapp({
                       ? '#a16207'
                       : '#888';
               const hazardLine = p.primaryHazard
-                ? `<span style="color:${hc}">${p.typologyLabel}</span> — ${(p.interventionType || '').replace(/_/g, ' ')}<br/>`
+                ? `<span style="color:${hc}">${hazardWords(t, p.typologyLabel)}</span> — ${t(`interventionZones.interventions.${p.interventionType}`, { defaultValue: (p.interventionType || '').replace(/_/g, ' ') })}<br/>`
                 : '';
               const priorityLine =
                 p.priorityScore != null
@@ -889,7 +890,7 @@ export default function MapMicroapp({
               // Catalog flood H×E×V breakdown (hazard·exposure·vulnerability)
               const fhxv =
                 p.meanFloodHazard != null
-                  ? `<span style="color:#888">Flood H·E·V: ${(p.meanFloodHazard * 100).toFixed(0)}·${((p.meanFloodExposure ?? 0) * 100).toFixed(0)}·${((p.meanFloodVulnerability ?? 0) * 100).toFixed(0)}</span><br/>`
+                  ? `<span style="color:#888">${t('mapMicroapp.floodBreakdown')}: ${(p.meanFloodHazard * 100).toFixed(0)}·${((p.meanFloodExposure ?? 0) * 100).toFixed(0)}·${((p.meanFloodVulnerability ?? 0) * 100).toFixed(0)}</span><br/>`
                   : '';
               featureLayer.bindTooltip(
                 `<div style="font-size:11px"><strong>${name}</strong><br/>` +
@@ -897,7 +898,7 @@ export default function MapMicroapp({
                   (riskLine ? riskLine + '<br/>' : '') +
                   fhxv +
                   priorityLine +
-                  `${pop} hab. · ${(p.areaKm2 || p.area_km2)?.toFixed(1) || '?'} km²<br/>` +
+                  `${pop} ${t('mapMicroapp.tipPeople', { defaultValue: 'people' })} · ${(p.areaKm2 || p.area_km2)?.toFixed(1) || '?'} km²<br/>` +
                   `<span style="color:#888">${t('mapMicroapp.tipPoverty', { defaultValue: 'Poverty' })}: ${poverty}</span></div>`,
                 { direction: 'top' }
               );
@@ -909,7 +910,7 @@ export default function MapMicroapp({
                     ? '#ef4444'
                     : '#a16207';
               featureLayer.bindTooltip(
-                `<div style="font-size:11px"><strong>${p.zoneId}</strong><br/><span style="color:${hc}">${p.typologyLabel}</span> — ${(p.interventionType || '').replace(/_/g, ' ')}<br/>${p.areaKm2?.toFixed(1)} km² · ${p.populationSum?.toLocaleString() || '?'} ${t('mapMicroapp.tipPeople', { defaultValue: 'people' })}</div>`,
+                `<div style="font-size:11px"><strong>${p.zoneId}</strong><br/><span style="color:${hc}">${hazardWords(t, p.typologyLabel)}</span> — ${t(`interventionZones.interventions.${p.interventionType}`, { defaultValue: (p.interventionType || '').replace(/_/g, ' ') })}<br/>${p.areaKm2?.toFixed(1)} km² · ${p.populationSum?.toLocaleString(t('common.numberLocale')) || '?'} ${t('mapMicroapp.tipPeople', { defaultValue: 'people' })}</div>`,
                 { direction: 'top' }
               );
             }
@@ -1008,7 +1009,7 @@ export default function MapMicroapp({
         osmDef: (typeof OSM_LAYERS)[number],
         geojson: any
       ) => {
-        const visual = OSM_VISUALS[osmId] || { emoji: '📍', label: 'Feature' };
+        const visual = { emoji: OSM_VISUALS[osmId]?.emoji ?? '📍', label: t(`osmPlaces.${OSM_VISUALS[osmId] ? osmId : 'other'}`) };
         const layer = L.geoJSON(geojson, {
           style: {
             color: osmDef.color,

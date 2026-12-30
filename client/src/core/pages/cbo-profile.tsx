@@ -73,6 +73,7 @@ function parseUploadFilename(content: string): string | null {
   const m = content.match(UPLOAD_MSG_RE);
   return m ? m[1] : null;
 }
+import { readableMapAnswer } from '@/core/lib/map-answer';
 import { LifeBuoy, ShieldCheck } from 'lucide-react';
 import { CboDataNoticeDialog } from '@/core/components/cbo/CboDataNoticeDialog';
 import { DataTermGate } from '@/core/components/cbo/DataTermGate';
@@ -2807,7 +2808,7 @@ export default function CboProfilePage() {
                     ) : (
                     <p className="text-sm whitespace-pre-line">
                       {msg.viaVoice && <Mic className="w-3 h-3 inline-block mr-1 -mt-0.5 opacity-80" aria-label={lang === 'pt' ? 'mensagem de voz' : 'voice message'} />}
-                      {msg.content}
+                      {readableMapAnswer(msg.content, lang === 'pt' ? 'pt' : 'en') ?? msg.content}
                     </p>
                     )
                   ) : (
