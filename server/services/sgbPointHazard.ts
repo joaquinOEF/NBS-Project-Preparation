@@ -176,7 +176,7 @@ function sectorNote(m: number | null): Pick<PinHazard, 'notePt' | 'noteEn'> {
 
 /**
  * One SGB hazard at a point — the same entry `hazardAtPin` gives; null outside the city.
- * On its own because the flood fallback (the May-2024 contours) costs ~7 ms a point,
+ * On its own because the flood fallback (the May-2024 contours) costs a lookup of its own,
  * which a list of 300 places asked about landslide should not pay (rankPlaces.ts).
  */
 export function sgbHazardAtPin(hazard: 'flood' | 'landslide', lat: number, lng: number): PinHazard | null {

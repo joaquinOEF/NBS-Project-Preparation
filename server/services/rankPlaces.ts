@@ -227,11 +227,26 @@ export function mergeSamePlaces<T extends { name: string | null; bbox: number[];
   return out.sort((a, b) => (a.osmId < b.osmId ? -1 : a.osmId > b.osmId ? 1 : 0));
 }
 
+/**
+ * `fn` over a list, letting other requests in every few milliseconds. A first
+ * ranking reads hundreds of outlines; in one go it held the whole server for up
+ * to 1.8 s on a laptop, right after every start, chats included.
+ */
+async function eachInTurn<A, B>(items: A[], fn: (x: A) => B): Promise<B[]> {
+  const out: B[] = [];
+  let since = performance.now();
+  for (const x of items) {
+    out.push(fn(x));
+    if (performance.now() - since > 15) { await new Promise<void>(r => setImmediate(r)); since = performance.now(); }
+  }
+  return out;
+}
+
 const prepared = new Map<string, Promise<Prepared[]>>();
 function placesOf(kind: string): Promise<Prepared[]> {
   if (!prepared.has(kind)) {
-    prepared.set(kind, PLACE_KINDS[kind].load().then(fc =>
-      mergeSamePlaces((fc?.features ?? []).filter((f: any) => !PLACE_KINDS[kind].keep || PLACE_KINDS[kind].keep!(f?.properties ?? {})).map(prepare).filter((p: Prepared | null): p is Prepared => !!p))));
+    prepared.set(kind, PLACE_KINDS[kind].load().then(async fc =>
+      mergeSamePlaces((await eachInTurn((fc?.features ?? []).filter((f: any) => !PLACE_KINDS[kind].keep || PLACE_KINDS[kind].keep!(f?.properties ?? {})), prepare)).filter((p: Prepared | null): p is Prepared => !!p))));
   }
   return prepared.get(kind)!;
 }
@@ -353,8 +368,7 @@ export async function rankPlaces(req: RankPlacesRequest): Promise<RankPlacesResp
 
   const pool = (await placesOf(kind)).filter(p =>
     (!namedOnly || p.name) && p.areaHa >= minAreaHa && (!bairro || normName(p.bairro) === bairro));
-  const read = pool
-    .map(p => ({ p, r: readingOf(p, by, radiusM) }))
+  const read = (await eachInTurn(pool, p => ({ p, r: readingOf(p, by, radiusM) })))
     .filter((x): x is { p: Prepared; r: Reading } => !!x.r)
     .map(({ p, r }) => ({ p, r, osmId: p.osmId, level: r.level, raw: r.raw, areaHa: p.areaHa }));
   const { picked, qualified, filled, qualifyingLevel } = applyRule(read, top, x => residentsOf(x.p, radiusM));

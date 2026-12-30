@@ -110,12 +110,13 @@ function distanceM(f: any, pt: ReturnType<typeof turf.point>): number {
 
 const round = (m: number) => (m < 100 ? Math.round(m / 10) * 10 : Math.round(m / 50) * 50);
 
-/** Every fact the site layers hold about the point, in registry order. */
-export function siteFacts(lat: number, lng: number): SiteFact[] {
+/** Every fact the site layers hold about the point, in registry order. `only`: one layer, for a caller that needs no other. */
+export function siteFacts(lat: number, lng: number, only?: string): SiteFact[] {
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return [];
   const pt = turf.point([lng, lat]);
   const facts: SiteFact[] = [];
   for (const { layer, features } of load()) {
+    if (only && layer.id !== only) continue;
     const source = `${layer.owner} — ${layer.title}`;
     if (layer.mode === 'contains' || layer.mode === 'lowest-level') {
       const hits = features.filter(x => inBox(x.bbox, lng, lat) && /Polygon/.test(x.f.geometry.type) && turf.booleanPointInPolygon(pt, x.f));

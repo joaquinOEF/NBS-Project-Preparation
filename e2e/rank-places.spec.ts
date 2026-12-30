@@ -205,3 +205,13 @@ test.describe('bad input', () => {
     expect(await ok.json()).toEqual(JSON.parse(JSON.stringify(await rankPlaces({ kind: 'parks', by: 'heat' }))));
   });
 });
+
+test('a first ranking lets other requests through while it works', async () => {
+  // Hundreds of schools read one by one: it once held the server for 1.8 s in one go.
+  let turns = 0, working = true;
+  const count = () => { turns++; if (working) setImmediate(count); };
+  setImmediate(count);
+  await rankPlaces({ kind: 'schools', by: 'flood', radiusM: 310 });
+  working = false;
+  expect(turns).toBeGreaterThan(10);
+});
