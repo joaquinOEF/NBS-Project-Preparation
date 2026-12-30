@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import './index.css';
 import './lib/i18n'; // Initialize i18n
-import { PostHogProvider } from 'posthog-js/react';
+import { startPosthog } from '@/core/lib/posthog';
 import { PostHogBoot } from '@/core/components/analytics/posthog-boot';
 import { ChakraProvider, createSystem, defaultConfig } from '@chakra-ui/react';
 import { appTheme } from './app-theme';
@@ -43,11 +43,12 @@ const options = {
 };
 
 // Only render with PostHog if API key is available
+if (PH_KEY) startPosthog(PH_KEY, options);
 const AppWithAnalytics = PH_KEY ? (
-  <PostHogProvider apiKey={PH_KEY} options={options}>
+  <>
     <PostHogBoot />
     <App />
-  </PostHogProvider>
+  </>
 ) : (
   <App />
 );

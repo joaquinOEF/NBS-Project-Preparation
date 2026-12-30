@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import posthog from 'posthog-js';
+import { posthog } from '@/core/lib/posthog';
 
 /**
  * PostHog Boot Component
