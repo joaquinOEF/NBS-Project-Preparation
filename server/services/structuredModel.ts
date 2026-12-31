@@ -42,6 +42,13 @@ export interface StructuredParams {
   config?: { model?: string; maxCompletionTokens?: number; reasoningEffort?: string };
   /** Told what the provider counted, when it says (Anthropic): for measuring a pass, never for deciding. */
   onUsage?: (u: { input: number; cacheWrite: number; cacheRead: number; output: number; truncated: boolean }) => void;
+  /**
+   * Lets the model search the web before it answers, at most this many times
+   * (US$ 10 per thousand, beside the tokens). Anthropic only.
+   * ⚠️ Whatever is in `input` can end up in a search: never a name or a
+   * sentence of somebody's. docs/opportunities.md.
+   */
+  webSearch?: { maxUses: number; city: string; region: string; country: string };
 }
 
 /** Which provider a structured call will actually use, for logging and skips. */
@@ -98,6 +105,7 @@ export async function createStructured<T>(
 ): Promise<T> {
   const provider = structuredProvider();
   if (provider === 'openai') {
+    if (params.webSearch) throw new Error('web search needs the Anthropic provider');
     // A pass names the Claude model it was measured on; the other provider has its own default.
     const { model, ...config } = params.config ?? {};
     return createStructuredResponse({ ...params, config: model?.startsWith('claude') ? config : params.config } as any, schema, schemaName);
@@ -108,7 +116,7 @@ export async function createStructured<T>(
     .map(m => (typeof m.content === 'string' ? m.content : ''))
     .filter(Boolean)
     .join('\n\n');
-  const messages = params.input
+  const messages: Array<{ role: string; content: unknown }> = params.input
     .filter(m => m.role === 'user' || m.role === 'assistant')
     .map(m => ({ role: m.role, content: toAnthropicContent(m.content) }));
 
@@ -140,16 +148,21 @@ export async function createStructured<T>(
       model,
       ...(thinksAlways(model) ? { fallbacks: 'default', ...(effort && EFFORTS.has(effort) ? { output_config: { effort } } : {}) } : {}),
       max_tokens: params.config?.maxCompletionTokens ?? 4096,
-      ...(system || !forced ? { system: [system, forced ? '' : `Responda SEMPRE chamando a ferramenta \`${schemaName}\` — nunca em texto livre.`].filter(Boolean).join('\n\n') } : {}),
+      ...(system || !forced || params.webSearch ? { system: [system, forced && !params.webSearch ? '' : `Responda SEMPRE chamando a ferramenta \`${schemaName}\` — nunca em texto livre.`].filter(Boolean).join('\n\n') } : {}),
       messages,
       tools: [{
         name: schemaName,
         description: 'Devolve o resultado neste formato exato.',
         input_schema: zodToJsonSchema(schema) as Record<string, unknown>,
-      }],
+      }, ...(params.webSearch ? [{
+        type: 'web_search_20260318', name: 'web_search', max_uses: params.webSearch.maxUses,
+        // Asked directly: searches run from code the model writes used up the limit in one go and lost what they had found (31 Dec 2026).
+        allowed_callers: ['direct'],
+        user_location: { type: 'approximate', city: params.webSearch.city, region: params.webSearch.region, country: params.webSearch.country },
+      }] : [])],
       // Forced: a structured call that comes back as prose is a failed call,
       // and letting the model choose invites exactly that.
-      tool_choice: forced ? { type: 'tool', name: schemaName } : { type: 'auto' },
+      tool_choice: forced && !params.webSearch ? { type: 'tool', name: schemaName } : { type: 'auto' },
     }),
   });
   let res = await post();
@@ -172,8 +185,16 @@ export async function createStructured<T>(
     const body = await res.text().catch(() => '');
     throw new Error(`anthropic ${res.status}${body ? `: ${body.slice(0, 200)}` : ''}`);
   }
-  const json: any = await res.json();
-  if (params.onUsage && json.usage) params.onUsage({ input: json.usage.input_tokens ?? 0, cacheWrite: json.usage.cache_creation_input_tokens ?? 0, cacheRead: json.usage.cache_read_input_tokens ?? 0, output: json.usage.output_tokens ?? 0, truncated: json.stop_reason === 'max_tokens' });
+  let json: any = await res.json();
+  const count = () => { if (params.onUsage && json.usage) params.onUsage({ input: json.usage.input_tokens ?? 0, cacheWrite: json.usage.cache_creation_input_tokens ?? 0, cacheRead: json.usage.cache_read_input_tokens ?? 0, output: json.usage.output_tokens ?? 0, truncated: json.stop_reason === 'max_tokens' }); };
+  count();
+  // A long search comes back in parts: what it has so far is sent back as it is, and it goes on.
+  for (let turn = 0; json.stop_reason === 'pause_turn' && turn < 6; turn++) {
+    messages.push({ role: 'assistant', content: json.content });
+    res = await post();
+    if (!res.ok) throw new Error(`anthropic ${res.status}: ${(await res.text().catch(() => '')).slice(0, 200)}`);
+    json = await res.json(); count();
+  }
   // ⚠️ Cut off at the cap: the tool call is incomplete and whatever parses is a
   // fragment. Said out loud — it read as "nothing survived the guards".
   if (json.stop_reason === 'max_tokens') {

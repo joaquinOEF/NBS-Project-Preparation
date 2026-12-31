@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { ArrowLeft, Download } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-export function PartScreen({ id, shown, title, hint, onBack, children }: { id: 'gather' | 'form' | 'use'; shown: boolean; title: string; hint: string; onBack: () => void; children: ReactNode }) {
+export function PartScreen({ id, shown, title, hint, onBack, children }: { id: 'gather' | 'form' | 'find' | 'use'; shown: boolean; title: string; hint: string; onBack: () => void; children: ReactNode }) {
   const { t } = useTranslation();
   // Hidden, not unmounted: a reading or a report being written goes on while another screen shows.
   return (

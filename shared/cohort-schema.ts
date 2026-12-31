@@ -63,6 +63,10 @@ export type CohortSettings = {
   projectNoted?: Record<string, import('./project-view').NotedAnswers>;
   /** What the reading pass found in each organisation's messages and files, by member id (shared/org-reading.ts). Rebuilt when something new is said. */
   projectReadings?: Record<string, import('./org-reading').StoredReading>;
+  /** The last look for other funding (shared/opportunities.ts, docs/opportunities.md). `startedAt` while one runs, `failedAt` when it did not finish. */
+  opportunities?: { look?: import('./opportunities').StoredLook; startedAt?: string | null; failedAt?: string | null };
+  /** What the coordination decided about each call found, by the call's id. Outside `opportunities`, so a new look never loses it. */
+  opportunityDecisions?: Record<string, import('./opportunities').Decision>;
   /**
    * The pre-portfolio board's working draft (shared/preportfolio.ts): the
    * coordination's preferences and the arrangement as last saved. A draft, not

@@ -286,6 +286,11 @@ comes from `shared/project-view.ts` (pure, no model). Each
 organisation is asked ONCE whether its project may be shown, one yes for
 everything (`settings.projectConsent`): a reminder above the draft, never a lock.
 
+### Find opportunities — `docs/opportunities.md`
+The search step sees themes from a fixed list and the city, NEVER anything a
+group said. The platform opens funders' pages itself and `shared/opportunities.ts`
+checks every quote and date against them. Nothing is sent; a person decides.
+
 ### Encontro 4 is the pre-note — `docs/e4-flow.md`
 Input (one-tap confirmations) → the page drafted at once → only the open gaps →
 one check. `buildPrenote` (shared/e4-prenote.ts) is the one page for the chat

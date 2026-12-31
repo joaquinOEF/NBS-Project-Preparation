@@ -8,6 +8,8 @@ from the synergy report) with **one shared conversation** and **one link**.
 This file is the contract. `docs/w3-flow.md` covers the encontro each
 organisation walks through on its own; this is what comes after it.
 
+The "Find opportunities" tile has its own file: `docs/opportunities.md`.
+
 ## What a project is
 
 - A row in `cohort_projects` (`shared/cohort-schema.ts`): a title, the member

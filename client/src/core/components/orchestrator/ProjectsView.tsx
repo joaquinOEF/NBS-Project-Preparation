@@ -20,6 +20,7 @@ import { ApplicationOverviews } from './ApplicationOverviews';
 import { DownloadEverything, PartScreen } from './ProjectsPageParts';
 import { ProjectsHome, type ProjectPages, type ProjectsPart } from './ProjectsHome';
 import { ProjectPage, type ProjectTab } from './ProjectPage';
+import { Opportunities } from './Opportunities';
 
 export function projectLinkUrl(p: { capabilityToken: string }): string {
   return `${window.location.origin}/cbo-profile?p=${p.capabilityToken}`;
@@ -32,7 +33,7 @@ function placeFromUrl(): Place {
   const part = q.get('part'), project = q.get('project'), tab = q.get('tab');
   if (project) return { part: 'project', project, tab: tab === 'group' || tab === 'funder' ? tab : 'overview' };
   // A report links to one project's check with ?edital=…&tela=…: that lives with the files.
-  return { part: part === 'gather' || part === 'form' || part === 'use' ? part : q.get('edital') ? 'gather' : 'home', project: null, tab: 'overview' };
+  return { part: part === 'gather' || part === 'form' || part === 'find' || part === 'use' ? part : q.get('edital') ? 'gather' : 'home', project: null, tab: 'overview' };
 }
 
 export function ProjectsView({
@@ -128,6 +129,9 @@ export function ProjectsView({
         {cohortSlug && <CallFiles key={cohortSlug} slug={cohortSlug} />}
         <div id="applications" className="scroll-mt-4">{cohortSlug && <ApplicationOverviews key={cohortSlug} slug={cohortSlug} onCount={setRead} />}</div>
         <div ref={filesSlot} />
+      </PartScreen>
+      <PartScreen id="find" shown={place.part === 'find'} onBack={() => go({ part: 'home' })} title={t('opportunities.title')} hint={t('opportunities.lede')}>
+        {cohortSlug && <Opportunities key={cohortSlug} slug={cohortSlug} lang={lang} shown={place.part === 'find'} />}
       </PartScreen>
       <PartScreen id="form" shown={place.part === 'form'} onBack={() => go({ part: 'home' })} title={t('projectsHome.form')} hint={t('projectsPage.formHint')}>
       {cohortSlug && <PreportfolioBoard key={cohortSlug} cohortSlug={cohortSlug} onConfirmed={onRefresh} onOpenProject={project => go({ part: 'project', project })} />}
