@@ -77,6 +77,53 @@ full `buildContextMarkdown` block (the same one its own session uses), then
 the text of its documents, capped. Declared in `shared/context-sources.ts` as
 the `projectChat` pass — what it uses and what it declines, with reasons.
 
+## The Projects page (`ProjectsHome.tsx`, `ProjectPage.tsx`, `shared/project-view.ts`)
+
+The coordination asked for the same tools with less on the screen (30 Dec 2026).
+The tab opens on a first screen: three things to do (**Reunir**, **Formar
+projetos**, **Usar e baixar**), one card per project, and a row per
+application. Nothing was removed: the three parts are the former stacked page,
+one step away.
+
+- **Where one is lives in the address** (`?view=projects&part=gather|form|use`,
+  or `&project=<id>&tab=group|funder`), so reload, back and a shared link work.
+  `?edital=…&tela=…` still opens a call's check, in Reunir.
+- ⚠️ **The parts are hidden, never unmounted**: a file being read or a report
+  being written goes on while another screen shows. A map mounted hidden must
+  re-measure itself (`ResizeObserver` in `PreportfolioMap`).
+- **A project** is a group on the board or one made by hand. Its name is the
+  coordination's, else the narrative's (marked as suggested), else its solutions.
+
+Everything a project says comes from `shared/project-view.ts`, pure and with no
+model, over the facts `server/services/projectFacts.ts` reads from each record:
+
+- **What people want**: their words, with who wrote them down. A solution the
+  visit suggested is "to confirm" until they confirm it. The quote is the
+  passage that says what happens and what they want (`excerpt`), cuts marked […].
+- ⚠️ **A size counts only for the work it was said about.** 1.200 m² of green
+  roof was being priced as rain gardens. `portfolioOrg` now gives such an
+  organisation no price (`sizeOfAnother`), on the board as here.
+- **The neighbourhood** is the one the pin falls in when the record lists
+  several; when the pin is outside all of them, the page says to ask.
+- **What the place needs**: official readings with their source. Susceptibility
+  is not called risk, and a worry the map does not show is said, not dropped.
+- **Money**: asked is never granted; two amounts for one request are "or", not
+  a range, and a file that adds up to something else is said. The first small
+  request is a confirmed, priced idea that no application already carries.
+- **One next step**: the first question nobody has answered, worded so it can be
+  sent, with the solution in plain words (`shared/solution-plain.ts`). A "não
+  sei" waits until the others are done. The answer is noted under the question
+  (`settings.projectNoted[memberId][question]`, who said it, undo): it fills
+  what the organisation's record leaves open and never replaces it.
+- **For the group**: a page that goes back to each organisation ("did we get it
+  right?"), with the Civil Defence line where water or slope is high.
+- **For a funder / the city**: a draft with its gaps marked, everything we know in it.
+
+Each organisation has ONE yes, "may be shown to funders and the city"
+(`cohort.settings.projectConsent[memberId]`, ticked by the coordination). While
+one is missing the draft names who to ask before sending. It is a reminder, not
+a lock (JVP, 30 Dec 2026: this is not sensitive data, keep it simple).
+
 ## The board (`ProjectsView.tsx`)
 
 `Organizações | Projetos` on the orchestrator (`?view=projects` in the URL, so
@@ -190,3 +237,76 @@ as `unit.background` (shown, linked, never summed). See docs/preportfolio.md.
   (Ksa Rosa without a pin, Cooperativa 20 de Novembro at Garagem Popéia) to
   the closed joint proposal, Ksa Rosa's pin from her address, the prints, and
   the pre-portfolio counting the project once.
+
+### Quotation marks promise the exact words
+
+The assistant sometimes tidies an account before storing it. `saidSo`
+(`server/services/projectFacts.ts`) looks for each sentence in the messages the
+organisation sent; when one is not there the page writes "em resumo", without
+quotation marks. What an organisation already wrote further on (the detail
+answer, the dig) stands in for a missing account of the place, so nobody is
+asked to tell a flood twice. A city plan is quoted to a funder only when it
+names the kind of work and carries a real page.
+A tapped option is an answer, not a sentence: `spoken` keeps it out of quotation
+marks. When the coordination moves a place, land and care answered for the first
+one become questions again (`before`).
+
+### One reading of everything they told (`server/services/orgReader.ts`, `shared/org-reading.ts`)
+
+People do not answer in fields: the mud is in the last sentence of a story about
+a parade, the buried cable is in a budget they attached. String rules read the
+first cohort well and failed on five invented organisations they had never met.
+So one short model pass reads all the messages and files of ONE organisation and
+picks, per subject, an exact quote and a plain sentence in both languages.
+
+- The model chooses, the code checks (`verifyReading`): a quote that is not in the
+  message or file it names is dropped; so is a sentence with a number nobody gave.
+- A second reader (`checkReading`) gets every sentence with the whole conversation
+  and may only refuse: not said, about another place, a plan they gave up, an
+  answer to another question, already settled. Except for "not said", a refusal needs
+  words that are really there. On 15 organisations it removed every serious mistake
+  two reviewers had found. A refused land or care answer becomes a question again.
+- What is said outright needs no model: `saidCorrections` ("o nome correto é…") and
+  `landBeforePlace` (the land answer came before the place on record was marked).
+- What the coordination wrote or noted always wins, and nothing is written to the
+  organisation's record. It lives in `cohort.settings.projectReadings`.
+- It runs in the background when somebody opens the page and something new was
+  said, at most every ten minutes per organisation. Nobody waits: until it lands,
+  or if it fails, the page shows the record.
+- What public bodies answered (`goodToKnow`) is for the coordination and the
+  organisation, never in the text for a funder. What is buried or cracked, and what
+  they said is still to be solved (`pending`), IS in that text: a caution found later
+  costs more, and two organisations had asked for it to be written.
+- When the coordination moves a place, the earlier answers are shown with "vale aqui
+  também?" (`heldBack`), never as "we do not know". What else they liked or wished
+  (`alsoTheirs`) is on their page and in the text, not only on the coordinator's screen.
+
+### Rules that must hold for an organisation nobody has met
+
+Nothing here may depend on a name, a solution or a neighbourhood:
+
+- `suggestedName`: one organisation, its idea once it said yes; several, where the
+  project is. A yes never renames a project under the coordinator's hands.
+- **They corrected something** (`addressSaid`, `nameOnRecord`): the page shows the
+  record and what they wrote, and asks. It is never swapped in silence.
+- **They want something else than the visit suggested** (`ownIdea`): said beside the
+  suggestion, on the page, in the message and in the funder's text.
+- **A work they gave up is the past** (`abandonedWish`), however often they asked
+  for it: it does not replace the choice, nor stay as an open request.
+- **They wait for the coordination** (`awaiting`): shown before the next step until
+  their yes is ticked, and said in the message, so nobody asks again before answering.
+- **A danger to people today** (`urgent`): first thing on the page, with Civil Defence
+  (199). It says what is there and who is near, never what will happen.
+- **A mapped risk area 100 to 500 m away** (`sectorNearby`) counts only for a danger
+  they told us about and no nearer area shows; it is "to check", never theirs.
+- **Their own quote comes before a price list** (`priceOf`), one price per organisation.
+- `censusByPlace`: with several places, people and income are given at each one.
+  A joined figure hides the poorest.
+- A group with nothing in common on record says so (`loose`), with the way to
+  separate it, instead of claiming the places are close.
+- Messages are written from the facts in the network's language (`inNet`),
+  whatever the coordinator reads the screen in.
+
+`scripts/new-org-walk.ts` checks this from an empty invite: a model plays an
+invented person through the real chat, uploads their files, and the project
+pages are compared with what was true. Real model, scratch database, by hand.

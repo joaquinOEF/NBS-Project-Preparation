@@ -279,6 +279,13 @@ for the JOINT solution (`serveE4ForProject`, `shared/project-proposal.ts`):
 one proposta inicial, the place = each member's own pin, and on the
 pre-portfolio a closed joint proposal is ONE unit (members = background).
 
+### The Projects page: one screen, one project, one next step — `docs/projects.md`
+The tab opens on a card per project; Reunir / Formar projetos / Usar e baixar
+are one step away and stay MOUNTED while hidden. Every sentence about a project
+comes from `shared/project-view.ts` (pure, no model). Each
+organisation is asked ONCE whether its project may be shown, one yes for
+everything (`settings.projectConsent`): a reminder above the draft, never a lock.
+
 ### Encontro 4 is the pre-note — `docs/e4-flow.md`
 Input (one-tap confirmations) → the page drafted at once → only the open gaps →
 one check. `buildPrenote` (shared/e4-prenote.ts) is the one page for the chat

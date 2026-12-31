@@ -93,8 +93,8 @@ export function familyOfWorry(id: string): HazardKey | null {
 export function familiesOfWorries(worries: string[]): HazardKey[] {
   const out: HazardKey[] = [];
   for (const w of worries) {
-    const f = familyOfWorry(w);
-    if (f && !out.includes(f)) out.push(f);
+    // An older session's one chip for both ('agua-calor') names two families.
+    for (const f of w === 'agua-calor' ? (['flood', 'heat'] as HazardKey[]) : [familyOfWorry(w)]) if (f && !out.includes(f)) out.push(f);
   }
   return out;
 }

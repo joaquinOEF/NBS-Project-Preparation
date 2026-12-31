@@ -22,13 +22,14 @@
 
 import type { CallLine } from './call-context';
 import { summariseTracts, combinedCensusLine, relevanceFor, type CensusAround, type WeightedTract } from './census';
-import { getSolution } from './nbs-catalog';
+import { getSolution, NBS_SOLUTIONS } from './nbs-catalog';
 import { familiesOfWorries, type HazardKey } from './site-knowledge';
 import { studyRequirement } from './w3-dossier';
 import { approvalRequirement } from './nbs-approvals';
-import { buildPrenote, prenoteInputFromSections, type Prenote } from './e4-prenote';
+import { buildPrenote, prenoteInputFromSections, type Prenote, parseE4Solution } from './e4-prenote';
 import type { PlanLink } from './plan-links';
 import { parseVisit } from './e4-visit';
+import { parseTests } from './w3-tests';
 import type { AssessEvidence } from './portfolio-assessment';
 
 type Lang = 'pt' | 'en';
@@ -60,6 +61,8 @@ export interface PortfolioOrg {
   memberId: string;
   orgName: string;
   bairro: string;
+  /** Every neighbourhood on the record, when it lists more than one: the pin says which one the place is in. */
+  bairros?: string[];
   lat?: number;
   lng?: number;
   families: HazardKey[];
@@ -72,7 +75,9 @@ export interface PortfolioOrg {
   horizonWhy: string[];
   /** Encontro 4 questions still open. */
   gaps: number;
-  /** The solution came from the technical visit. */
+  /** They said yes to this solution themselves. false = suggested by the visit or liked in the workshop, still to confirm. */
+  confirmed?: boolean;
+  /** A technical visit is on the record, whatever it suggested. */
   visited: boolean;
   /**
    * The size was measured at the technical visit. Otherwise it is the PILOT
@@ -82,6 +87,8 @@ export interface PortfolioOrg {
    * of eight sizes were 40–160 m² and none had been measured.
    */
   sizeMeasured: boolean;
+  /** The only size on record was said about another solution: this one has no size, and so no price, yet. */
+  sizeOfAnother?: boolean;
   /**
    * What its pre-note total leaves out, by row: the works when they have no
    * price yet, a required study still to quote, the upkeep. The total sums only
@@ -203,6 +210,18 @@ export function portfolioOrg(memberId: string, orgName: string, sections: unknow
     if (HORIZON_ORDER.indexOf(h) > HORIZON_ORDER.indexOf(horizon)) horizon = h;
   };
   const sol = note.solution;
+  // ⚠️ A size said about ANOTHER solution is not this one's: 1.200 m² of green
+  // roof priced as rain gardens was most of a project's total (30 Dec 2026).
+  const ownSize = !!sol && (() => {
+    const e4 = parseE4Solution(input.type._e4_solution_json), visit = parseVisit(input.type._visit_json), tests = parseTests(input.type.solution_tests_json);
+    // The place's size, read in a file that is about another solution, is that solution's until they confirm it.
+    const from = (site.site_area_source ?? '').toLowerCase();
+    const others = input.type._e4_size_ok !== 'yes' && from.includes('.') && !from.includes(sol.label.toLowerCase()) && NBS_SOLUTIONS.some(x => x.id !== sol.id && from.includes(x.pt.label.toLowerCase()));
+    if (e4?.solutionId === sol.id && (e4.areaM2 || e4.units)) return !(others && e4.areaM2 === num(site.site_area_m2));
+    if (visit?.solutionId === sol.id && (visit.areaM2 || visit.units)) return true;
+    if (tests.some(t => t.solutionId === sol.id && (t.areaM2 || t.units))) return true;
+    return !others && !tests.some(t => t.solutionId !== sol.id && t.areaM2);
+  })();
   const lat = num(site._site_lat ?? site.site_lat);
   const lng = num(site._site_lng ?? site.site_lng);
   if (!sol) later('1-ano', pt ? 'sem solução escolhida' : 'no solution chosen');
@@ -216,6 +235,8 @@ export function portfolioOrg(memberId: string, orgName: string, sections: unknow
     if (study && appr) later('2-6-meses', pt ? 'estudo técnico e autorização' : 'a technical study and an approval');
     else if (study) later('2-6-meses', pt ? 'estudo técnico' : 'a technical study');
     else if (appr) later('2-6-meses', pt ? `autorização (${appr.bodies.map(b => b.name).join(', ')})` : `approval (${appr.bodies.map(b => b.name).join(', ')})`);
+    // Nothing is "ready to start" on land nobody has agreed they may use.
+    if (!appr && site.land_tenure !== 'private-owned' && site.land_tenure !== 'formal-agreement') later('2-6-meses', pt ? 'acordo de uso do terreno' : 'an agreement to use the land');
     const build = input.type.construction_model;
     if (!build || build === 'indefinido') later('2-6-meses', pt ? 'quem executa ainda não definido' : 'who builds not decided');
   }
@@ -223,16 +244,19 @@ export function portfolioOrg(memberId: string, orgName: string, sections: unknow
     memberId,
     orgName,
     bairro: (site.bairro ?? '').split(',')[0].trim(),
+    ...((site.bairro ?? '').includes(',') ? { bairros: site.bairro!.split(',').map(x => x.trim()).filter(Boolean) } : {}),
     ...(lat != null && lng != null ? { lat, lng } : {}),
     families: familiesOfWorries((site.site_worry ?? '').split(',').map(s => s.trim()).filter(Boolean)),
     solutionId: sol?.id ?? null,
     solutionLabel: sol?.label ?? null,
     familiaId: sol ? getSolution(sol.id)?.familiaId ?? null : null,
-    budget: note.total,
+    budget: ownSize ? note.total : null,
+    ...(ownSize ? {} : { sizeOfAnother: true }),
     horizon,
     horizonWhy: why,
     gaps: note.gaps.length,
-    visited: sol?.source === 'visita',
+    confirmed: !!parseE4Solution(input.type._e4_solution_json) && input.type._e4_solution_pending !== 'yes',
+    visited: !!parseVisit(input.type._visit_json),
     sizeMeasured: (() => { const v = parseVisit(input.type._visit_json); return !!v && !!(v.areaM2 || v.units) && v.solutionId === sol?.id; })(),
     outside: note.budget
       .filter(b => (b.kind === 'obra' || b.kind === 'estudos' || b.kind === 'manutencao') && b.low == null)
@@ -339,6 +363,8 @@ export function suggestGroups(orgs: PortfolioOrg[], prefs: PortfolioPrefs = DEFA
     .map(ids => ({ memberIds: ids, reason: reasonFor(ids.map(i => byId.get(i)!), lang) }));
 }
 
+/** Said of a group the default "nobody alone" put together: no place, problem or solution in common on record. */
+export const NOTHING_SHARED = { pt: 'Nenhum lugar, problema ou tipo de solução vale para todas', en: 'No place, problem or kind of solution holds for all of them' };
 /** Why these organisations sit together — what they actually share. */
 export function reasonFor(members: PortfolioOrg[], lang: Lang = 'pt'): string {
   const pt = lang === 'pt';
@@ -368,7 +394,7 @@ export function reasonFor(members: PortfolioOrg[], lang: Lang = 'pt'): string {
   if (shared.length) parts.push(pt ? `o mesmo problema (${shared.map(h => HAZARD_LABEL[h].pt).join(', ')})` : `the same problem (${shared.map(h => HAZARD_LABEL[h].en).join(', ')})`);
   const familias = Array.from(new Set(members.map(m => m.familiaId).filter(Boolean)));
   if (familias.length === 1 && members.every(m => m.familiaId)) parts.push(pt ? 'o mesmo tipo de solução' : 'the same kind of solution');
-  if (!parts.length) return pt ? 'Agrupadas por proximidade no conjunto — vale conferir' : 'Grouped as the closest in the set — worth checking';
+  if (!parts.length) return pt ? NOTHING_SHARED.pt : NOTHING_SHARED.en;
   const s = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} ${pt ? 'e' : 'and'} ${parts[parts.length - 1]}`;
   return s.charAt(0).toUpperCase() + s.slice(1);
 }

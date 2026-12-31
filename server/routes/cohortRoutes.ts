@@ -5,7 +5,7 @@ import { cityMapFor, siteGroupsFor, sitePoint } from '../services/siteContext';
 import { cityContextFor } from '../services/cityClimateContext';
 import { censusForSite, tractStatsAround, tractStatsAroundMany } from '../services/censusContext';
 import { jointPrenoteFor, jointClosed } from '../services/projectProposal';
-import { censusLines } from '@shared/census';
+import { censusByPlace, censusLines } from '@shared/census';
 import { healSite, healStateSite } from '../services/siteHealing';
 import { siteOfRecord } from '@shared/site-of-record';
 import { suggestionsFor } from '../services/e4Suggestions';
@@ -51,7 +51,7 @@ import { addCboMessage, flushNow, rereadFiles, advanceCboPhase, refreshPrenoteSu
 import { upload, uploadErrorHandler, storeDocument, UPLOAD_RUNS_DIR } from './uploadRoutes';
 import { saveAndParseUpload } from '../services/fileParser';
 import { createOrganization, linkCboStateToOrg, setMaturityTierForCboState } from '../services/orgPersistence';
-import { cboStates } from '@shared/cbo-db-schema';
+import { cboStates, cboMessages } from '@shared/cbo-db-schema';
 import { cboSectionsFilledCount, shownMaturity, encontroClosed, encontroSkipped, type CboState } from '@shared/cbo-schema';
 import {
   buildDossier,
@@ -75,6 +75,11 @@ import { callOverview, type CallOverview, type OverviewInput } from '@shared/cal
 import { buildProjectsZip } from '../services/projectsPackage';
 import { buildOverviewWorkbook, renderOverviewHtml } from '../services/callOverviewFiles';
 import { hazardAtPin } from '../services/sgbPointHazard';
+import { orgFacts, planName, bairroOf } from '../services/projectFacts';
+import { draftHtml, groupSheetHtml } from '../services/projectPagesPrint';
+import { recordText, readingContext, readingKey, readingSources, readOrg } from '../services/orgReader';
+import type { StoredReading } from '@shared/org-reading';
+import { NOTABLE, suggestedName, type NotedAnswer, type OrgConsent, type QuestionId, type OrgFacts, type ProjectGroup } from '@shared/project-view';
 import { orgHealth, VERDICT_ORDER } from '@shared/cohort-doctor';
 import { buildSynergyReport, type SynergyInputs } from '../services/synergyReport';
 import { synergyReports } from '@shared/cohort-schema';
@@ -91,7 +96,7 @@ import { getSolution, NBS_SOLUTIONS, NBS_FAMILIAS, orderSolutionsByMechanism } f
 import { SOLUTION_COSTS } from '@shared/w3-sizing';
 import { WORRY_SUBTYPES } from '@shared/site-knowledge';
 import { PENDING_FIELD } from '@shared/pending-question';
-import { portfolioOrg, suggestGroups, projectCard, jointPortfolioUnit, DEFAULT_PREFS, type PortfolioPrefs, type PortfolioOrg } from '@shared/preportfolio';
+import { NOTHING_SHARED, portfolioOrg, suggestGroups, projectCard, jointPortfolioUnit, DEFAULT_PREFS, type PortfolioPrefs, type PortfolioOrg } from '@shared/preportfolio';
 import { prenoteInputFor } from '../services/prenoteContext';
 import { renderPrenoteHtml } from '../services/prenotePrint';
 import { renderPreportfolioHtml } from '../services/preportfolioPrint';
@@ -768,6 +773,9 @@ export function registerCohortRoutes(app: Express): void {
     calls: CallContext;
     /** unit id → its members' confirmed projects; a joint project carries all of its members'. */
     notes: Map<string, CallNote[]>;
+    /** What the Projects page reads that the cards do not carry: each member's own record and card, before a joint project absorbs it. */
+    own: Map<string, { org: PortfolioOrg; sections: unknown }>;
+    ownPrenotes: Map<string, ReturnType<typeof buildPrenote>>;
   };
   const boardMemo = new Map<string, { sig: string; data: BoardData }>();
   const boardData = async (cohortId: string, lang: 'pt' | 'en'): Promise<BoardData> => {
@@ -803,7 +811,7 @@ export function registerCohortRoutes(app: Express): void {
     // The cohort counts belong on each pre-note here too — the narrative and
     // the plan links read the pre-note (prenoteContext.ts). One read per peer.
     const cohortByState = await cohortLinesForMany(ids, lang).catch(() => new Map<string, string[]>());
-    const data: BoardData = { orgs: [], prenotes: new Map(), fingerprints: new Map(), reading: new Map(), platform: [], calls: { notes: [], leftOut: [] }, notes: new Map() };
+    const data: BoardData = { orgs: [], prenotes: new Map(), fingerprints: new Map(), reading: new Map(), platform: [], calls: { notes: [], leftOut: [] }, notes: new Map(), own: new Map(), ownPrenotes: new Map() };
     for (const m of members) {
       const sections = sectionsOf(m.cboStateId!);
       const orgName = String((sections as any)?.org_profile?.fields?.org_name?.value ?? '').trim() || m.orgName;
@@ -821,6 +829,8 @@ export function registerCohortRoutes(app: Express): void {
       if (tracts) org.censusTracts = tracts;
       org.evidence = evidenceFrom(sections, pin ? hazardAtPin(pin.lat, pin.lng).map(h => ({ hazard: h.hazard, level: h.level, source: h.source })) : null);
       data.orgs.push(org);
+      data.own.set(m.id, { org, sections });
+      data.ownPrenotes.set(m.id, prenote);
     }
 
     // ── What the calls' files add, confirmed by the coordination ──
@@ -892,7 +902,8 @@ export function registerCohortRoutes(app: Express): void {
     if (prenotes) for (const [k, v] of Array.from(d.prenotes.entries())) prenotes.set(k, v);
     // In flight right now — the only "pending" the board shows.
     // ⚠️ Without the assessment's evidence: only `assessedOrgsOf` carries it.
-    return d.orgs.map(({ evidence, ...o }) => {
+    return d.orgs.map(({ evidence, ...own }) => {
+      const o = { ...own, bairro: bairroOf(own) };
       const r = d.reading.get(o.memberId);
       return r && planLinksInFlight.has(r.cboStateId) ? { ...o, planLinksPending: true } : o;
     });
@@ -933,6 +944,15 @@ export function registerCohortRoutes(app: Express): void {
     const set = [...ids].sort().join('|');
     const all = Object.values(settings?.preportfolioNarratives ?? {}).filter(n => n.members === set);
     return all.sort((x, y) => y.at.localeCompare(x.at))[0] ?? null;
+  };
+  /**
+   * Whether the text about a group still says what its organisations say: 'old' = a pre-note changed since it was
+   * written; 'wrong' = it priced a size that was said about another solution.
+   */
+  const textState = (settings: CohortSettings | null, d: { orgs: PortfolioOrg[]; fingerprints: Map<string, string> }, ids: string[]): 'ok' | 'old' | 'wrong' => {
+    if (d.orgs.some(o => ids.includes(o.memberId) && o.sizeOfAnother)) return 'wrong';
+    const saved = settings?.preportfolio, fp = saved?.fingerprints ?? {};
+    return saved?.generatedAt && ids.some(id => fp[id] && d.fingerprints.has(id) && fp[id] !== d.fingerprints.get(id)) ? 'old' : 'ok';
   };
   /** Whether a group has anything a narrative could be written from. */
   const writable = (ids: string[], prenotes: Map<string, ReturnType<typeof buildPrenote>>) => ids.some(id => prenotes.get(id)?.solution);
@@ -1114,6 +1134,7 @@ export function registerCohortRoutes(app: Express): void {
   const suggestedProjects = async (cohort: typeof cohorts.$inferSelect) => {
     const prenotes = new Map<string, ReturnType<typeof buildPrenote>>();
     const orgs = await portfolioOrgsOf(cohort.id, 'pt', prenotes);
+    const d = await boardData(cohort.id, 'pt'); // memoised: the same reading
     const saved = (cohort.settings as CohortSettings | null)?.preportfolio;
     const known = new Set(orgs.map(o => o.memberId));
     const groups = saved
@@ -1122,16 +1143,29 @@ export function registerCohortRoutes(app: Express): void {
     const settings = cohort.settings as CohortSettings | null;
     const withText = groups.map(g => {
       const n = narrativeFor(settings, g.memberIds);
-      return { ...g, narrative: n && !n.empty ? n : null };
+      return { ...g, narrative: n && !n.empty ? n : null, textState: n && !n.empty ? textState(settings, d, g.memberIds) : 'ok' as const };
     });
     return { orgs, prenotes, groups: withText };
   };
-  const suggestedHtml = async (cohort: typeof cohorts.$inferSelect, s: Awaited<ReturnType<typeof suggestedProjects>>) =>
-    renderPreportfolioHtml({ cohortName: (cohort as any).name ?? 'Rede', ...s, callsLeftOut: (await boardData(cohort.id, 'pt')).calls.leftOut });
+  const suggestedHtml = async (cohort: typeof cohorts.$inferSelect, s: Awaited<ReturnType<typeof suggestedProjects>>, notes?: Map<string, string[]>) =>
+    renderPreportfolioHtml({ cohortName: (cohort as any).name ?? 'Rede', ...s, notes, callsLeftOut: (await boardData(cohort.id, 'pt')).calls.leftOut });
 
   app.get('/api/cohort/:coordinatorSlug/preportfolio/print', wrap(async (req, res) => {
     const cohort = (req as any).cohort as typeof cohorts.$inferSelect;
-    const html = await suggestedHtml(cohort, await suggestedProjects(cohort));
+    const all = await suggestedProjects(cohort);
+    // ?group=<id>: that project's page alone.
+    const one = req.query.group ? all.groups.filter(g => g.id === req.query.group) : [];
+    // The same name as on the screen, and what the record's own columns cannot say about each organisation.
+    const page = await projectPages(cohort, 'pt');
+    const shown = (one.length ? one : all.groups).map(g => ({ ...g, title: g.title || page.projects.find(p => p.id === g.id)?.title || '' }));
+    const notes = new Map(page.orgs.map(o => [o.memberId, [
+      o.nameOnRecord ? `Nome certo, segundo a organização: ${o.orgName}` : '', o.solution?.kind ? `Querem: ${o.solution.label}` : '',
+      o.ownBudget?.total ? `Orçamento próprio: R$ ${o.ownBudget.total.toLocaleString('pt-BR')}` : '', o.addressSaid ? `Escreveram que o endereço certo é ${o.addressSaid}` : '', o.urgent ? `Antes de tudo: ${o.urgent.text}` : '', o.awaiting ? `Esperam da coordenação: ${o.awaiting.text}` : '', [...(o.pending ?? []), ...(o.watch ?? []).map(w => w.text)].length ? `A resolver ou conferir antes da obra: ${[...(o.pending ?? []), ...(o.watch ?? []).map(w => w.text)].join(' ')}` : '',
+      o.ideaOpen ? `O lugar mudou para ${o.siteName}: a ideia e o que contaram${o.words?.street ? ` (sobre a ${o.words.street})` : ''} ainda precisam ser confirmados para este lugar` : '',
+    ].filter(Boolean)]));
+    // What they told us worries them, read from everything they said.
+    const orgs = all.orgs.map(o => { const x = page.orgs.find(y => y.memberId === o.memberId), w = x?.worries, own = x?.ownBudget?.total; return { ...o, ...(w?.length ? { families: w } : {}), ...(own && o.budget ? { budget: { ...o.budget, low: own, high: own } } : {}) }; });
+    const html = await suggestedHtml(cohort, { ...all, orgs, groups: shown }, notes);
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.send(html);
   }));
@@ -1233,6 +1267,149 @@ export function registerCohortRoutes(app: Express): void {
     };
     await db.update(cohorts).set({ settings }).where(eq(cohorts.id, cohort.id));
     res.json({ ok: true, groups });
+  }));
+
+  // ═══ THE PROJECTS PAGE — one card and one page per project (docs/projects.md → "The Projects page") ═══
+  /** Every project — the board's groups, then those made by hand — and what the records say about each organisation. No model runs. */
+  /**
+   * Reads, in the background, each organisation that said something new since
+   * its last reading. Nobody waits: the page shows the record until it lands.
+   * A conversation still going on is not read again within ten minutes.
+   */
+  const readingNow = new Set<string>(), readFailed = new Map<string, number>();
+  const readWhatIsNew = async (cohortId: string, have: Record<string, StoredReading>, orgs: Array<{ id: string; orgName: string; orgId: string | null; cboStateId: string; said: string[]; sections: unknown }>): Promise<boolean> => {
+    if (process.env.CBO_FAKE_MODEL === '1') return false;
+    const due: Array<{ o: (typeof orgs)[number]; key: string; sources: ReturnType<typeof readingSources>; known: string }> = [];
+    for (const o of orgs) {
+      if (readingNow.has(o.id) || Date.now() - Date.parse(have[o.id]?.at ?? '1970-01-01') < 10 * 60_000) continue;
+      const files = (await listDocumentsForScope({ orgId: o.orgId, cboStateId: o.cboStateId })).map(f => ({ filename: f.filename, text: f.fullText || f.summary || '' }));
+      const sources = readingSources(o.said, files), known = readingContext(o.sections), key = readingKey(sources, known);
+      if (sources.length && have[o.id]?.key !== key && Date.now() - (readFailed.get(o.id) ?? 0) > 10 * 60_000) due.push({ o, key, sources, known });
+    }
+    for (const x of due) readingNow.add(x.o.id);
+    void (async () => {
+      const work = async () => { for (let x = due.shift(); x; x = due.shift()) {
+        try {
+          const read = () => readOrg(x.o.orgName, x.sources, x.known, recordText(x.o.sections));
+          // One second try: an answer in the wrong shape is luck, not a verdict on the organisation.
+          const found = await read().catch(() => read());
+          if (!found) { readFailed.set(x.o.id, Date.now()); continue; }
+          const stored: StoredReading = { key: x.key, at: new Date().toISOString(), reading: found };
+          await db.update(cohorts).set({ settings: sql`coalesce(${cohorts.settings}, '{}'::jsonb) || jsonb_build_object('projectReadings', coalesce(${cohorts.settings}->'projectReadings', '{}'::jsonb) || jsonb_build_object(${x.o.id}::text, ${JSON.stringify(stored)}::jsonb))` as any }).where(eq(cohorts.id, cohortId));
+        } catch (e) { readFailed.set(x.o.id, Date.now()); console.warn(`[org-reader] ${x.o.id}: ${e instanceof Error ? e.message : e}`); } finally { readingNow.delete(x.o.id); }
+      } };
+      await Promise.all([work(), work(), work()]);
+    })();
+    return orgs.some(o => readingNow.has(o.id));
+  };
+  const projectPages = async (cohort: typeof cohorts.$inferSelect, lang: 'pt' | 'en') => {
+    const d = await boardData(cohort.id, lang);
+    const settings = cohort.settings as CohortSettings | null;
+    // The board's fingerprints are taken in Portuguese, whatever this page is read in.
+    const inPt = lang === 'pt' ? d : await boardData(cohort.id, 'pt');
+    const net: 'pt' | 'en' = settings?.language === 'en' ? 'en' : 'pt', inNet = net === lang ? null : net === 'pt' ? inPt : await boardData(cohort.id, 'en');
+    // The pre-notes the board memoised are the ones the cards read; the joint unit replaced its members' there.
+    const members = await db.select().from(cohortMembers).where(eq(cohortMembers.cohortId, cohort.id));
+    const consent = settings?.projectConsent ?? {}, noted = settings?.projectNoted ?? {};
+    // The same request can carry one amount in its document and another in its spreadsheet: both are said.
+    const elsewhere = new Map<string, number>();
+    for (const callId of Array.from(new Set(d.calls.notes.map(n => n.callId)))) {
+      const call = await callOf(cohort.id, callId);
+      const o = call?.reading ? await overviewOf(cohort, call, lang).catch(() => null) : null;
+      for (const p of o?.projects ?? []) {
+        const other = p.memberId && p.asked ? p.money.find(x => x.how === 'summed' && (x.amount > p.asked!.high * 1.02 || x.amount < p.asked!.low * 0.98)) : undefined;
+        if (other) elsewhere.set(`${callId}|${p.memberId}`, other.amount);
+      }
+    }
+    // What each organisation typed or said, to know which accounts are its exact words.
+    const said = new Map<string, string[]>(), sids = members.map(m => m.cboStateId).filter((x): x is string => !!x);
+    if (sids.length) for (const x of await db.select({ id: cboMessages.cboStateId, content: cboMessages.content }).from(cboMessages).where(and(inArray(cboMessages.cboStateId, sids), eq(cboMessages.role, 'user'))).orderBy(cboMessages.position)) said.set(x.id, [...(said.get(x.id) ?? []), x.content]);
+    const readings = settings?.projectReadings ?? {};
+    const reading = await readWhatIsNew(cohort.id, readings, members.filter(m => d.own.has(m.id)).map(m => ({ id: m.id, orgName: d.own.get(m.id)!.org.orgName, orgId: m.orgId, cboStateId: m.cboStateId!, said: said.get(m.cboStateId!) ?? [], sections: d.own.get(m.id)!.sections })));
+    const orgs: OrgFacts[] = members.filter(m => d.own.has(m.id)).map(m => {
+      const { org, sections } = d.own.get(m.id)!;
+      const facts = (lng: 'pt' | 'en', o: typeof org, prenote: typeof d.ownPrenotes extends Map<string, infer V> ? V | undefined : never) => orgFacts({ said: said.get(m.cboStateId!) ?? [], reading: readings[m.id]?.reading, org: o, sections, prenote, calls: notesFor(d.calls, [m.id]), elsewhere, consent: consent[m.id] ?? null, noted: noted[m.id], net: settings?.language === 'en' ? 'en' : 'pt', phase: Number(getCboState(m.cboStateId!)?.phase ?? m.snapshotPhase ?? 0), lang: lng });
+      const own = facts(lang, org, d.ownPrenotes.get(m.id)), other = inNet?.own.get(m.id);
+      return other ? { ...own, inNet: facts(net, other.org, inNet!.ownPrenotes.get(m.id)) } : own;
+    });
+    // One name per organisation on the page: the one they said is right.
+    const nameOf = new Map(orgs.map(o => [o.memberId, o.orgName])), fromRecord = new Map(d.orgs.map(o => [o.orgName, nameOf.get(o.memberId) ?? o.orgName]));
+    const known = new Set(orgs.map(o => o.memberId));
+    const made = (await db.select().from(cohortProjects).where(eq(cohortProjects.cohortId, cohort.id)).orderBy(desc(cohortProjects.createdAt))).filter(p => !p.archivedAt);
+    const units = new Map(d.orgs.filter(o => o.unit?.kind === 'joint').map(o => [o.memberId, o]));
+    const view = (id: string, from: 'board' | 'made', ids: string[], own: string, projectId?: string): ProjectGroup => {
+      const present = ids.filter(x => d.orgs.some(o => o.memberId === x));
+      const card = projectCard(present, d.orgs, lang);
+      const n = narrativeFor(settings, ids);
+      const joint = ids.length === 1 || from === 'made' ? ids.map(x => units.get(x)).find(o => o && o.unit?.kind === 'joint' && (from === 'board' || o.unit.projectId === id)) : undefined;
+      const memberIds = Array.from(new Set(ids.flatMap(x => { const u = units.get(x)?.unit; return u?.kind === 'joint' ? u.memberIds : [x]; }))).filter(x => known.has(x));
+      const theirs = memberIds.map(x => orgs.find(o => o.memberId === x)!);
+      const text = n && !n.empty ? n : null, fresh = text && textState(settings, inPt, ids) === 'ok' ? text : null;
+      return {
+        id, from, ...(projectId ? { projectId } : {}), memberIds,
+        title: own || (fresh?.title && theirs.length === 1 && theirs.every(o => o.solution?.confirmed && !o.solution.noted && !o.solution.wants && !o.ideaOpen) ? fresh.title : suggestedName(theirs, lang)), suggested: !own,
+        why: fresh?.why || card.reason, gains: fresh?.synergies ?? [], cautions: fresh?.cautions ?? [], ...(text && !fresh ? { oldText: true } : {}), ...(Object.values(NOTHING_SHARED).includes(card.reason) ? { loose: true } : {}),
+        ...(joint ? { joint: { label: joint.solutionLabel ?? '', budget: joint.budget } } : {}),
+        // Between quotation marks goes only what a city plan says: our own notes on an initiative are not a quote.
+        plans: card.planLinks.filter(l => l.kind === 'plano' && !/pesquisa OEF|a confirmar/i.test(l.passage)).map(l => ({ orgName: fromRecord.get(l.orgName) ?? l.orgName, title: `${planName(l.title)}${lang === 'pt' && (l.passage.match(/\b(the|and|of|with)\b/g) ?? []).length > 2 ? ' (original em inglês)' : ''}`, passage: l.passage.replace(/\s+/g, ' ').trim() })),
+        census: censusByPlace(present.map(x => ({ ...d.orgs.find(o => o.memberId === x)!, orgName: nameOf.get(x) ?? d.orgs.find(o => o.memberId === x)!.orgName })), card.census, card.censusLine, lang),
+      };
+    };
+    const saved = settings?.preportfolio?.groups ?? [];
+    const groups = saved.filter(g => g.memberIds.some(id => known.has(id)))
+      .map(g => view(g.id, 'board', g.memberIds.filter(id => known.has(id)), g.title || made.find(p => p.id === g.projectId)?.title || '', made.some(p => p.id === g.projectId) ? g.projectId : undefined));
+    const onBoard = new Set(saved.map(g => g.projectId).filter(Boolean));
+    groups.push(...made.filter(p => !onBoard.has(p.id) && p.memberIds.some(id => known.has(id))).map(p => view(p.id, 'made', p.memberIds.filter(id => known.has(id)), p.title, p.id)));
+    const placed = new Set(groups.flatMap(g => g.memberIds));
+    return { projects: groups, orgs, alone: orgs.filter(o => !placed.has(o.memberId)).map(o => o.memberId), running: !!genProgress.get(cohort.id)?.running || reading, language: settings?.language ?? 'pt' };
+  };
+  app.get('/api/cohort/:coordinatorSlug/project-pages', wrap(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(await projectPages((req as any).cohort, req.query.lang === 'en' ? 'en' : 'pt'));
+  }));
+  /** ?for=group: the sheet that goes back to them. Otherwise the text for a funder or the city. */
+  app.get('/api/cohort/:coordinatorSlug/project-pages/:projectId/print', wrap(async (req, res) => {
+    const lang = req.query.lang === 'en' ? 'en' : 'pt';
+    const all = await projectPages((req as any).cohort, lang);
+    const g = all.projects.find(p => p.id === req.params.projectId);
+    if (!g) { res.status(404).send('Not found'); return; }
+    const one = req.query.member ? String(req.query.member) : null;
+    const orgs = g.memberIds.map(id => all.orgs.find(o => o.memberId === id)!).filter(o => !one || o.memberId === one);
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(req.query.for === 'group' ? groupSheetHtml(g, orgs, lang) : draftHtml(g, orgs, lang));
+  }));
+  /**
+   * An organisation said its project may be shown to funders and the city: asked once, one yes for everything.
+   */
+  app.put('/api/cohort/:coordinatorSlug/project-consent/:memberId', wrap(async (req, res) => {
+    const cohort = (req as any).cohort as typeof cohorts.$inferSelect;
+    const [member] = await db.select({ id: cohortMembers.id }).from(cohortMembers).where(and(eq(cohortMembers.id, req.params.memberId), eq(cohortMembers.cohortId, cohort.id))).limit(1);
+    if (!member) { res.status(404).json({ error: 'member not found' }); return; }
+    const c = reqCoordinator(req);
+    const consent: OrgConsent = { ok: req.body?.ok === true, by: c?.name || c?.email || '', at: new Date().toISOString() };
+    // ⚠️ This organisation's key only, in one statement: two people recording at once must not undo each other.
+    await db.update(cohorts).set({ settings: sql`coalesce(${cohorts.settings}, '{}'::jsonb) || jsonb_build_object('projectConsent', coalesce(${cohorts.settings}->'projectConsent', '{}'::jsonb) || jsonb_build_object(${member.id}::text, ${JSON.stringify(consent)}::jsonb))` as any }).where(eq(cohorts.id, cohort.id));
+    res.json({ consent });
+  }));
+  /** What an organisation answered to one question, as the coordination noted it on the project's page. `answer: null` takes the note back. */
+  app.put('/api/cohort/:coordinatorSlug/project-noted/:memberId/:question', wrap(async (req, res) => {
+    const cohort = (req as any).cohort as typeof cohorts.$inferSelect;
+    const [member] = await db.select({ id: cohortMembers.id }).from(cohortMembers).where(and(eq(cohortMembers.id, req.params.memberId), eq(cohortMembers.cohortId, cohort.id))).limit(1);
+    if (!member) { res.status(404).json({ error: 'member not found' }); return; }
+    const q = req.params.question;
+    if (!NOTABLE.includes(q as QuestionId)) { res.status(400).json({ error: 'unknown question' }); return; }
+    const str = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
+    const answer = req.body?.answer, words = str(req.body?.words, 400), about = str(req.body?.about, 80), pick = str(req.body?.pick, 80);
+    if (pick && !getSolution(pick)) { res.status(400).json({ error: 'unknown solution' }); return; }
+    if (answer !== null && !['yes', 'other', 'said', 'unsure'].includes(answer)) { res.status(400).json({ error: 'unknown answer' }); return; }
+    if ((answer === 'other' || answer === 'said') && !words && !pick) { res.status(400).json({ error: 'what they said is required' }); return; }
+    const c = reqCoordinator(req);
+    const note: NotedAnswer | null = answer === null ? null : { answer, words, who: str(req.body?.who, 80), ...(about ? { about } : {}), ...(pick ? { pick } : {}), by: c?.name || c?.email || '', at: new Date().toISOString() };
+    const mine = sql`coalesce(${cohorts.settings}->'projectNoted'->${member.id}::text, '{}'::jsonb)`;
+    const next = note ? sql`${mine} || jsonb_build_object(${q}::text, ${JSON.stringify(note)}::jsonb)` : sql`${mine} - ${q}::text`;
+    await db.update(cohorts).set({ settings: sql`coalesce(${cohorts.settings}, '{}'::jsonb) || jsonb_build_object('projectNoted', coalesce(${cohorts.settings}->'projectNoted', '{}'::jsonb) || jsonb_build_object(${member.id}::text, ${next}))` as any }).where(eq(cohorts.id, cohort.id));
+    res.json({ note });
   }));
 
   app.get('/api/cohort/:coordinatorSlug/projects', wrap(async (req, res) => {

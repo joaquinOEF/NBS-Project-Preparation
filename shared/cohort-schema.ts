@@ -57,6 +57,12 @@ export type CohortSettings = {
    * new "Gerar" never loses it; never on an organisation's record.
    */
   projectRecords?: Record<string, import('./portfolio-assessment').ProjectRecord>;
+  /** Whether each organisation is fine with its project being shown to funders and the city, by member id: one yes for everything. */
+  projectConsent?: import('./project-view').Consents;
+  /** What the coordination noted on a project's page: by member id, then by question. The organisation's own record wins. */
+  projectNoted?: Record<string, import('./project-view').NotedAnswers>;
+  /** What the reading pass found in each organisation's messages and files, by member id (shared/org-reading.ts). Rebuilt when something new is said. */
+  projectReadings?: Record<string, import('./org-reading').StoredReading>;
   /**
    * The pre-portfolio board's working draft (shared/preportfolio.ts): the
    * coordination's preferences and the arrangement as last saved. A draft, not

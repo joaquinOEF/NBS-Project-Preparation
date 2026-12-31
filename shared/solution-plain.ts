@@ -1,0 +1,32 @@
+// Each solution of the catalogue as one would explain it to a neighbour, in one
+// line. For messages and the page that goes back to a group; documents use the
+// catalogue's own description. e2e/project-view.spec.ts fails if one is missing.
+export const SOLUTION_PLAIN: Record<string, { pt: string; en: string }> = {
+  'jardins-de-chuva': { pt: 'um canteiro mais baixo que a calçada, com plantas, onde a água da chuva entra e some na terra', en: 'a planted bed set lower than the pavement, where rainwater runs in and soaks away' },
+  biovaletas: { pt: 'uma valeta rasa com plantas, que leva a água da chuva devagar e deixa parte dela entrar na terra', en: 'a shallow planted ditch that carries rainwater slowly and lets some of it soak in' },
+  'canteiro-pluvial': { pt: 'um canteiro pequeno na calçada, feito para receber a água que corre pela rua', en: 'a small bed in the pavement, made to take in the water running down the street' },
+  'bacia-de-retencao': { pt: 'uma área baixa que enche na chuva forte e esvazia depois, aos poucos', en: 'a low area that fills up in heavy rain and empties slowly afterwards' },
+  'wetland-construido': { pt: 'um tanque raso com plantas que ajudam a limpar a água', en: 'a shallow pond with plants that help clean the water' },
+  'pavimentos-permeaveis': { pt: 'um piso que deixa a água da chuva passar para a terra', en: 'paving that lets rainwater through to the ground' },
+  'escada-hidraulica-vegetada': { pt: 'degraus com plantas na encosta, para a água descer sem força', en: 'planted steps on a slope, so water comes down gently' },
+  'terracos-de-chuva': { pt: 'patamares com plantas no terreno inclinado, que seguram a água da chuva', en: 'planted terraces on sloping ground that hold rainwater back' },
+  'ilhas-filtrantes-flutuantes': { pt: 'plantas que flutuam na água e ajudam a limpá-la', en: 'plants that float on the water and help clean it' },
+  barraginha: { pt: 'um buraco raso na terra que segura a enxurrada até a água entrar no chão', en: 'a shallow hollow that holds runoff until it soaks into the ground' },
+  'captacao-agua-da-chuva': { pt: 'calha e caixa-d’água para guardar a chuva do telhado e usar depois', en: 'a gutter and a tank to store rain from the roof for later use' },
+  'parques-e-florestas-urbanas': { pt: 'uma área com muitas árvores, para sombra e para a água entrar na terra', en: 'an area with many trees, for shade and for water to soak in' },
+  'teto-verde': { pt: 'plantas em cima do telhado, para esquentar menos e segurar parte da chuva', en: 'plants on the roof, so it heats up less and holds some of the rain' },
+  'corredores-verdes': { pt: 'uma linha de árvores e plantas ligando um lugar verde a outro', en: 'a line of trees and plants joining one green place to another' },
+  'parques-lineares': { pt: 'um parque comprido na beira do arroio, que pode alagar sem estragar', en: 'a long park beside the stream that can flood without damage' },
+  'escola-verde': { pt: 'árvores, horta e chão de terra no pátio da escola', en: 'trees, a garden and open soil in the school yard' },
+  'parque-naturalizado': { pt: 'uma praça de brincar feita com terra, troncos, plantas e sombra', en: 'a place to play made of earth, logs, plants and shade' },
+  'hortas-urbanas': { pt: 'uma horta cuidada pela comunidade', en: 'a garden looked after by the community' },
+  compostagem: { pt: 'restos de comida e folhas que viram adubo', en: 'food scraps and leaves turned into fertiliser' },
+  'cozinha-comunitaria-biodigestor': { pt: 'uma cozinha da comunidade em que os restos de comida viram gás para cozinhar', en: 'a community kitchen where food scraps become cooking gas' },
+  'sistema-alimentar-local': { pt: 'plantar, preparar e distribuir comida no próprio bairro', en: 'growing, preparing and sharing food within the neighbourhood' },
+  'grade-viva': { pt: 'uma grade de madeira com plantas, que segura a terra do barranco', en: 'a timber grid with plants that holds the soil of a bank' },
+  'muro-de-arrimo-verde': { pt: 'um muro com plantas que segura o barranco', en: 'a planted wall that holds the bank' },
+  'solo-grampeado-verde': { pt: 'barras presas dentro do barranco, com plantas por cima, para a terra não descer', en: 'bars fixed into the bank, with plants on top, so the earth does not slide' },
+  'contencoes-em-geocelulas': { pt: 'uma malha cheia de terra e plantas que segura a encosta', en: 'a mesh filled with soil and plants that holds the slope' },
+  reflorestamento: { pt: 'plantar de novo as árvores da região', en: 'planting the region’s own trees again' },
+  'restauracao-areas-umidas': { pt: 'plantas nativas na beira da água, que seguram a terra e filtram a água', en: 'native plants along the water’s edge, which hold the soil and filter the water' },
+};

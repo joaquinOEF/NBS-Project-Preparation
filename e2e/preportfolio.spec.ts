@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openProjects } from './helpers/projectsPage';
 import { portfolioOrg, suggestGroups, projectCard, distance, memberSetKey, DEFAULT_PREFS, type PortfolioOrg } from '../shared/preportfolio';
 import { createEmptyCboState } from '../shared/cbo-schema';
 
@@ -145,7 +146,7 @@ test.describe('the pre-portfolio — the board', () => {
     expect(empty.readyCount).toBe(4);
 
     await page.goto(`/orchestrator?cohort=${cohort.coordinatorSlug}`);
-    await page.getByTestId('view-projects').click();
+    await openProjects(page, 'form');
     const create = page.getByTestId('preportfolio-create');
     await expect(create).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId('preportfolio-ready-count')).toContainText('4 organizações');
@@ -166,6 +167,7 @@ test.describe('the pre-portfolio — the board', () => {
     const mapBox = await page.getByTestId('preportfolio-map').boundingBox();
     expect(mapBox?.height, 'the map has room to be seen').toBeGreaterThan(200);
     // The narratives come from "Gerar", not from the visit.
+    await page.getByTestId('preportfolio-why-0').locator('> summary').click();
     await expect(page.getByTestId('preportfolio-narrative-0')).toBeVisible({ timeout: 20_000 });
     // No permanent drop column: it appears only while a card is dragged.
     await expect(page.getByTestId('preportfolio-new-drop')).toHaveCount(0);
@@ -179,17 +181,16 @@ test.describe('the pre-portfolio — the board', () => {
     await expect(moved).toContainText('água · encosta');
     await expect(page.getByTestId('preportfolio-saving')).toHaveText('rascunho salvo', { timeout: 10_000 });
     // A group made by hand gets its narrative once the board is still.
-    await expect(moved.getByTestId(`preportfolio-narrative-${target}`)).toBeVisible({ timeout: 15_000 });
-    await expect(moved.getByTestId(`preportfolio-narrative-${target}`)).toContainText('Sem visita técnica registrada');
+    await expect(moved.getByTestId(`preportfolio-narrative-${target}`)).toContainText('Sem visita técnica registrada', { timeout: 15_000 });
     if (process.env.DRAWER_SHOTS) await board.screenshot({ path: `${process.env.DRAWER_SHOTS}/preportfolio-board.png` });
 
     // Back to the tab: the board is there at once, from the cache — no create panel, no spinner.
     await page.getByTestId('view-orgs').click();
-    await page.getByTestId('view-projects').click();
+    await openProjects(page, 'form');
     await expect(board).toBeVisible({ timeout: 2_000 });
 
     await page.reload();
-    await page.getByTestId('view-projects').click();
+    await openProjects(page, 'form');
     await expect(board).toBeVisible({ timeout: 30_000 });
     const after = await (await page.request.get(`/api/cohort/${cohort.coordinatorSlug}/preportfolio`)).json();
     expect(after.saved).toBe(true);
@@ -223,6 +224,7 @@ test.describe('the pre-portfolio — the board', () => {
     const html = await (await page.request.get(`/api/cohort/${cohort.coordinatorSlug}/preportfolio/print`)).text();
     expect(html).toContain('Conexões com os planos da cidade');
     // …and the board shows them once they have landed.
+    await page.getByTestId('preportfolio-why-0').evaluate(el => { (el as HTMLDetailsElement).open = true; });
     await expect(page.getByTestId('preportfolio-plans-0')).toBeVisible({ timeout: 25_000 });
     // …and opens to the passages themselves, not a hover tooltip.
     await page.getByTestId('preportfolio-plans-0').click();
@@ -240,7 +242,7 @@ test.describe('the pre-portfolio — the board', () => {
     const changed = await (await page.request.get(`/api/cohort/${cohort.coordinatorSlug}/preportfolio`)).json();
     expect(changed.changed).toContain(a.id);
     await page.reload();
-    await page.getByTestId('view-projects').click();
+    await openProjects(page, 'form');
     await expect(page.getByTestId('preportfolio-changed')).toContainText('Ksa Rosa');
     await page.getByTestId('preportfolio-refresh').click();
     await expect.poll(async () => (await (await page.request.get(`/api/cohort/${cohort.coordinatorSlug}/preportfolio`)).json()).changed.length, { timeout: 20_000 }).toBe(0);
@@ -277,7 +279,7 @@ test.describe('the pre-portfolio — the board', () => {
       await route.fulfill({ response }).catch(() => {});
       delivered++;
     });
-    await page.goto(`/orchestrator?cohort=${slug}&view=projects`);
+    await page.goto(`/orchestrator?cohort=${slug}&view=projects&part=form`);
     const board = page.getByTestId('preportfolio-board');
     await expect(board).toContainText('Horta do Sol', { timeout: 30_000 });
     expect(held, 'the page asked for another network first').toBeGreaterThan(0);

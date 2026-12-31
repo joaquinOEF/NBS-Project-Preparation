@@ -210,6 +210,9 @@ function city() {
   return cityCache;
 }
 
+/** The official neighbourhood a point falls in, or '' outside the city. */
+export const bairroAt = (lat: number, lng: number): string => city()?.bairros.find((b: any) => turf.booleanPointInPolygon([lng, lat], b.f))?.name ?? '';
+
 let riskCache: Record<string, Buffer | string> | null = null;
 /** Whole-city official layers — the same at every click, so built once. */
 function riskFiles(): Record<string, Buffer | string> {

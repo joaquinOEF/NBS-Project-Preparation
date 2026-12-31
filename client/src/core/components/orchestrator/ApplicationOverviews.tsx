@@ -1,6 +1,6 @@
 // The applications at a glance (shared/call-overview.ts, docs/call-files.md → "The overview").
 //
-// The first thing on the Projects page once a file has been read: every project
+// On the Projects page, under the files, once one has been read: every project
 // of an application on one card, where the files disagree, and each project's
 // own sheet one click away. Nothing has to be answered first, nothing here says
 // what to do next, and all of it downloads.
@@ -217,7 +217,7 @@ function Compare({ all }: { all: Array<{ id: string; o: CallOverview }> }) {
   );
 }
 
-export function ApplicationOverviews({ slug, onCount }: { slug: string; onCount?: (n: { applications: number; projects: number; files: number }) => void }) {
+export function ApplicationOverviews({ slug, onCount }: { slug: string; onCount?: (read: Array<{ id: string; label: string; projects: number }>) => void }) {
   const { lang } = useT();
   const [all, setAll] = useState<Array<{ id: string; o: CallOverview }>>([]);
   const turn = useRef(0), count = useRef(onCount); count.current = onCount;
@@ -225,14 +225,15 @@ export function ApplicationOverviews({ slug, onCount }: { slug: string; onCount?
     const mine = ++turn.current; // only the latest answer is shown, whatever order they arrive in
     const r = await fetch(`/api/cohort/${slug}/call-files`, { credentials: 'include' }).catch(() => null);
     if (!r?.ok) return;
-    const calls: Array<{ id: string; projects: number; files: unknown[] }> = (await r.json()).calls;
+    const calls: Array<{ id: string; label: string; projects: number; files: unknown[] }> = (await r.json()).calls;
+    if (mine !== turn.current) return;
+    count.current?.(calls.filter(c => c.projects > 0).map(c => ({ id: c.id, label: c.label, projects: c.projects })));
     const got = await Promise.all(calls.filter(c => c.projects > 0).map(async c => {
       const x = await fetch(`/api/cohort/${slug}/call-files/${c.id}/overview?lang=${lang}`, { credentials: 'include' }).catch(() => null);
       return x?.ok ? { id: c.id, o: (await x.json()).overview as CallOverview } : null;
     }));
     if (mine !== turn.current) return;
     setAll(got.filter((x): x is { id: string; o: CallOverview } => !!x));
-    count.current?.({ applications: calls.length, projects: calls.reduce((s, c) => s + c.projects, 0), files: calls.reduce((s, c) => s + c.files.length, 0) });
   }, [slug, lang]);
   useEffect(() => {
     void load();

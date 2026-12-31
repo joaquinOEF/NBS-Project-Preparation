@@ -275,6 +275,16 @@ export const PASS_BUDGETS: PassBudget[] = [
     costsWhenItFires: "that project's review screen shows the plain summary built from the facts and has no points to ask the organisation",
     blocking: false,
   },
+  {
+    id: 'orgReader',
+    env: 'ORG_READER_TIMEOUT_MS',
+    capMs: 150_000,
+    measuredMs: 44_900,
+    measuredOn: '2026-12-30',
+    how: '114 live readings of 15 organisations: 3 to 45 s for one call; with the second reader 6 to 56 s for both, about US$ 0.11 per organisation',
+    costsWhenItFires: 'the Projects page shows that organisation from its record alone: coded answers and the assistant\'s summaries, without exact quotes or what to watch for',
+    blocking: false,
+  },
 ];
 
 export function passBudget(id: string): PassBudget | null {

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openProjects } from './helpers/projectsPage';
 import { randomUUID } from 'node:crypto';
 import ExcelJS from 'exceljs';
 import { TestApi } from './helpers/testApi';
@@ -381,7 +382,7 @@ test.describe("the coordination's file reaches the report only once confirmed", 
 
     // On the coordinator's screen, with the projects.
     await page.goto('/orchestrator');
-    await page.getByTestId('view-projects').click();
+    await openProjects(page, 'gather');
     await expect(page.getByTestId('network-file').filter({ hasText: 'orgs-e-tecnicas.xlsx' })).toHaveAttribute('data-state', 'confirmed');
     await page.getByTestId('network-file-review-open').click();
     await expect(page.getByTestId('review-name').filter({ hasText: 'Fossa ecológica' })).toHaveAttribute('data-how', 'outside');
@@ -440,7 +441,7 @@ test.describe('a look-alike name is flagged on the review screen', () => {
     [['Organização', 'Já tem', 'Quer'], ['Associação Aurora', 'Solo grampeado', 'Teto verde'], ['Coletivo Beira-Rio', 'Horta Urbana', 'Biodigestor']].forEach(r => ws.addRow(r));
 
     await page.goto('/orchestrator');
-    await page.getByTestId('view-projects').click();
+    await openProjects(page, 'gather');
     await page.getByTestId('network-file-input').setInputFiles({ name: 'planilha.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(await wb.xlsx.writeBuffer()) });
 
     const row = (typed: string) => page.getByTestId('review-name').filter({ has: page.locator('div', { hasText: new RegExp(`^${typed}$`) }) });

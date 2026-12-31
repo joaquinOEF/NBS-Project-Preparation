@@ -11,7 +11,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Loader2, Plus, Sparkles } from 'lucide-react';
+import { ChevronRight, Loader2, Plus, Sparkles } from 'lucide-react';
 import { projectCard, HORIZON_LABEL, type PortfolioOrg, type PortfolioPrefs } from '@shared/preportfolio';
 import { PreportfolioMap, PROJECT_COLORS } from './PreportfolioMap';
 import { GroupAssessment } from './GroupAssessment';
@@ -56,7 +56,7 @@ const DEFAULT_PREFS_UI: PortfolioPrefs = { geoWeight: 0.5, theme: null, allowSin
 /** The last board per cohort, for this tab session — see the component. */
 const boardCache = new Map<string, any>();
 
-export function PreportfolioBoard({ cohortSlug, onConfirmed }: { cohortSlug: string; onConfirmed?: () => void }) {
+export function PreportfolioBoard({ cohortSlug, onConfirmed, onOpenProject }: { cohortSlug: string; onConfirmed?: () => void; onOpenProject?: (id: string) => void }) {
   const { t, i18n } = useTranslation();
   const lang: 'pt' | 'en' = i18n.language?.startsWith('pt') ? 'pt' : 'en';
   const brl = (n: number) => money(n, lang);
@@ -140,6 +140,7 @@ export function PreportfolioBoard({ cohortSlug, onConfirmed }: { cohortSlug: str
         body: JSON.stringify({ prefs, groups, ...(records ? { records } : {}) }),
       }).catch(() => null);
       setSaving(r?.ok ? 'saved' : 'failed');
+      if (r?.ok) window.dispatchEvent(new Event('preportfolio-saved'));
     }, 700);
     return () => clearTimeout(h);
   }, [groups, prefs, records, base, loading, board.state]);
@@ -174,7 +175,7 @@ export function PreportfolioBoard({ cohortSlug, onConfirmed }: { cohortSlug: str
     setRegenOpen(false);
     setBoard(b => ({ ...b, generation: { running: true, done: 0, total: 0 } }));
     const r = await fetch(`${base}/generate`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefs: genPrefs, start: genStart, lang }) }).catch(() => null);
-    if (r?.ok) { setNarratives({}); await load({ keepGroups: false }); }
+    if (r?.ok) { setNarratives({}); await load({ keepGroups: false }); window.dispatchEvent(new Event('preportfolio-saved')); }
   };
   const refresh = async () => {
     setBoard(b => ({ ...b, generation: { running: true, done: 0, total: 0 }, changed: [] }));
@@ -363,7 +364,7 @@ export function PreportfolioBoard({ cohortSlug, onConfirmed }: { cohortSlug: str
 
       <PreportfolioMap orgs={orgs} groups={groups} />
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {groups.map((g, gi) => {
           const card = projectCard(g.memberIds, orgs, lang);
           return (
@@ -380,22 +381,91 @@ export function PreportfolioBoard({ cohortSlug, onConfirmed }: { cohortSlug: str
                 value={g.title}
                 onChange={e => rename(g.id, e.target.value)}
                 placeholder={t('orchestrator.preportfolio.namePlaceholder', { defaultValue: 'Nome do projeto' }) as string}
-                className="w-full bg-transparent text-[13.5px] font-semibold outline-none placeholder:text-muted-foreground"
+                className="w-full bg-transparent text-[15px] font-semibold outline-none placeholder:font-normal placeholder:text-muted-foreground"
                 data-testid={`preportfolio-title-${gi}`}
               />
               </div>
-              <p className="text-[11.5px] text-muted-foreground" data-testid={`preportfolio-reason-${gi}`}>{card.reason}</p>
+              <p className="text-[12.5px] text-muted-foreground" data-testid={`preportfolio-reason-${gi}`}>{card.reason}</p>
+              {(() => {
+                const n = narratives[setKey(g.memberIds)];
+                if (g.title || !n || n === 'loading' || n === 'empty' || !n.title) return null;
+                return (
+                  <button type="button" onClick={() => rename(g.id, n.title)} className="text-left text-[12.5px] text-muted-foreground" title={t('orchestrator.preportfolio.useTitle', { defaultValue: 'Usar este nome' }) as string} data-testid={`preportfolio-use-title-${gi}`}>
+                    {t('orchestrator.preportfolio.suggestedName', { defaultValue: 'Nome sugerido' })}: <span className="font-semibold text-emerald-800 underline-offset-2 hover:underline dark:text-emerald-300">{n.title}</span>
+                  </button>
+                );
+              })()}
+              <ul className="space-y-1.5">
+                {g.memberIds.map(id => {
+                  const o = byId.get(id);
+                  if (!o) return null;
+                  return (
+                    <li
+                      key={id}
+                      draggable
+                      onDragStart={e => { e.dataTransfer.setData('text/plain', id); setDragging(id); }}
+                      onDragEnd={() => setDragging(null)}
+                      className="cursor-grab rounded-lg border border-border/70 bg-background px-2.5 py-1.5"
+                      data-testid={`preportfolio-org-${id}`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-[13.5px] font-semibold">{o.orgName}</p>
+                          <p className="text-[12.5px] text-muted-foreground">
+                            {[o.solutionLabel ?? t('orchestrator.preportfolio.noSolution', { defaultValue: 'sem solução' }), o.bairro].filter(Boolean).join(' · ')}
+                          </p>
+                          {/* What a funding application asks for it: marked, never in the column's total. */}
+                          {(o.calls ?? []).map(c => (
+                            <p key={c.label + c.title} className="m-0 mt-0.5 text-[10.5px] text-muted-foreground" data-testid={`preportfolio-call-${id}`} title={c.nature.join(' · ')}>
+                              <span className="rounded-full bg-amber-100 px-1.5 py-px font-medium text-amber-950 dark:bg-amber-900 dark:text-amber-50">{c.label}</span>{' '}
+                              {t('orchestrator.preportfolio.callLine', { defaultValue: '“{{title}}”{{asked}} · fora da soma', title: c.title, asked: c.asked ? ` · ${c.asked}` : '' })}
+                            </p>
+                          ))}
+                          {/* A joint project (J3): one unit; each member's own proposal is background, outside the sum. */}
+                          {o.unit?.kind === 'joint' && (
+                            <div className="mt-0.5 text-[10.5px] text-muted-foreground" data-testid={`preportfolio-joint-${id}`}>
+                              <span className="rounded-full border border-emerald-300 bg-emerald-50 px-1.5 py-px font-medium text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950 dark:text-emerald-200">
+                                {t('orchestrator.preportfolio.jointBadge')}
+                              </span>{' '}
+                              {o.unit.title}
+                              <p className="m-0 mt-0.5">
+                                {t('orchestrator.preportfolio.jointBackground')}{' '}
+                                {o.unit.background.map((b, bi) => (
+                                  <span key={b.memberId} data-testid={`preportfolio-background-${b.memberId}`}>
+                                    {bi > 0 ? ' · ' : ''}{b.orgName}{b.solutionLabel ? ` (${b.solutionLabel})` : ''}
+                                  </span>
+                                ))}
+                              </p>
+                            </div>
+                          )}
+                        </div>
+                        <span className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] ${HORIZON_CLS[o.horizon]}`}>{HORIZON_LABEL[o.horizon][lang]}</span>
+                      </div>
+                      <select
+                        value={g.id}
+                        onChange={e => move(id, e.target.value)}
+                        className="mt-1 w-full rounded border border-border bg-background px-1 py-0.5 text-[11px] text-muted-foreground"
+                        aria-label={t('orchestrator.preportfolio.moveTo', { defaultValue: 'Mover para' }) as string}
+                        data-testid={`preportfolio-move-${id}`}
+                      >
+                        {groups.map((h, hi) => (
+                          <option key={h.id} value={h.id}>{`${t('orchestrator.preportfolio.moveTo', { defaultValue: 'Mover para' })}: ${h.title || `${t('orchestrator.preportfolio.project', { defaultValue: 'Projeto' })} ${hi + 1}`}`}</option>
+                        ))}
+                        <option value="__new">{t('orchestrator.preportfolio.newProject', { defaultValue: 'Mover para: um projeto novo' })}</option>
+                      </select>
+                    </li>
+                  );
+                })}
+              </ul>
+              <details className="border-t border-border/70 pt-2" data-testid={`preportfolio-why-${gi}`}>
+                <summary className="cursor-pointer text-[12.5px] font-medium text-muted-foreground hover:text-foreground">{t('projectsPage.groupWhy')}</summary>
+                <div className="space-y-2 pt-2">
               {(() => {
                 const n = narratives[setKey(g.memberIds)];
                 if (n === 'loading') return <p className="flex items-center gap-1 text-[11px] text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" />{t('orchestrator.preportfolio.writing', { defaultValue: 'escrevendo por que juntas…' })}</p>;
                 if (!n || n === 'empty') return null;
                 return (
-                  <div className="space-y-1 rounded-lg bg-muted/40 px-2 py-1.5 text-[11.5px] leading-snug" data-testid={`preportfolio-narrative-${gi}`}>
-                    {!g.title && n.title && (
-                      <button type="button" onClick={() => rename(g.id, n.title)} className="text-left font-semibold text-emerald-800 hover:underline dark:text-emerald-300" title={t('orchestrator.preportfolio.useTitle', { defaultValue: 'Usar este nome' }) as string} data-testid={`preportfolio-use-title-${gi}`}>
-                        {t('orchestrator.preportfolio.suggestedName', { defaultValue: 'Nome sugerido' })}: {n.title}
-                      </button>
-                    )}
+                  <div className="space-y-1 rounded-lg bg-muted/40 px-2.5 py-2 text-[12.5px] leading-relaxed" data-testid={`preportfolio-narrative-${gi}`}>
                     <p>{n.why}</p>
                     {n.synergies.length + n.cautions.length > 0 && <details data-testid={`preportfolio-more-${gi}`}>
                     <summary className="cursor-pointer text-muted-foreground hover:text-foreground">{t('projectsPage.groupMore', { synergies: n.synergies.length, cautions: n.cautions.length })}</summary>
@@ -444,68 +514,8 @@ export function PreportfolioBoard({ cohortSlug, onConfirmed }: { cohortSlug: str
                   ))}
                 </ul>
               )}
-              <ul className="space-y-1.5">
-                {g.memberIds.map(id => {
-                  const o = byId.get(id);
-                  if (!o) return null;
-                  return (
-                    <li
-                      key={id}
-                      draggable
-                      onDragStart={e => { e.dataTransfer.setData('text/plain', id); setDragging(id); }}
-                      onDragEnd={() => setDragging(null)}
-                      className="cursor-grab rounded-lg border border-border/70 bg-background px-2.5 py-1.5"
-                      data-testid={`preportfolio-org-${id}`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="truncate text-[12.5px] font-semibold">{o.orgName}</p>
-                          <p className="truncate text-[11px] text-muted-foreground">
-                            {[o.solutionLabel ?? t('orchestrator.preportfolio.noSolution', { defaultValue: 'sem solução' }), o.bairro].filter(Boolean).join(' · ')}
-                          </p>
-                          {/* What a funding application asks for it: marked, never in the column's total. */}
-                          {(o.calls ?? []).map(c => (
-                            <p key={c.label + c.title} className="m-0 mt-0.5 text-[10.5px] text-muted-foreground" data-testid={`preportfolio-call-${id}`} title={c.nature.join(' · ')}>
-                              <span className="rounded-full bg-amber-100 px-1.5 py-px font-medium text-amber-950 dark:bg-amber-900 dark:text-amber-50">{c.label}</span>{' '}
-                              {t('orchestrator.preportfolio.callLine', { defaultValue: '“{{title}}”{{asked}} · fora da soma', title: c.title, asked: c.asked ? ` · ${c.asked}` : '' })}
-                            </p>
-                          ))}
-                          {/* A joint project (J3): one unit; each member's own proposal is background, outside the sum. */}
-                          {o.unit?.kind === 'joint' && (
-                            <div className="mt-0.5 text-[10.5px] text-muted-foreground" data-testid={`preportfolio-joint-${id}`}>
-                              <span className="rounded-full border border-emerald-300 bg-emerald-50 px-1.5 py-px font-medium text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950 dark:text-emerald-200">
-                                {t('orchestrator.preportfolio.jointBadge')}
-                              </span>{' '}
-                              {o.unit.title}
-                              <p className="m-0 mt-0.5">
-                                {t('orchestrator.preportfolio.jointBackground')}{' '}
-                                {o.unit.background.map((b, bi) => (
-                                  <span key={b.memberId} data-testid={`preportfolio-background-${b.memberId}`}>
-                                    {bi > 0 ? ' · ' : ''}{b.orgName}{b.solutionLabel ? ` (${b.solutionLabel})` : ''}
-                                  </span>
-                                ))}
-                              </p>
-                            </div>
-                          )}
-                        </div>
-                        <span className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] ${HORIZON_CLS[o.horizon]}`}>{HORIZON_LABEL[o.horizon][lang]}</span>
-                      </div>
-                      <select
-                        value={g.id}
-                        onChange={e => move(id, e.target.value)}
-                        className="mt-1 w-full rounded border border-border bg-background px-1 py-0.5 text-[11px] text-muted-foreground"
-                        aria-label={t('orchestrator.preportfolio.moveTo', { defaultValue: 'Mover para' }) as string}
-                        data-testid={`preportfolio-move-${id}`}
-                      >
-                        {groups.map((h, hi) => (
-                          <option key={h.id} value={h.id}>{`${t('orchestrator.preportfolio.moveTo', { defaultValue: 'Mover para' })}: ${h.title || `${t('orchestrator.preportfolio.project', { defaultValue: 'Projeto' })} ${hi + 1}`}`}</option>
-                        ))}
-                        <option value="__new">{t('orchestrator.preportfolio.newProject', { defaultValue: 'Mover para: um projeto novo' })}</option>
-                      </select>
-                    </li>
-                  );
-                })}
-              </ul>
+                </div>
+              </details>
               {/* Sent only to an account that may see it (docs/portfolio-assessment.md). */}
               {g.memberIds.some(id => byId.get(id)?.evidence) && (
                 <GroupAssessment index={gi} memberIds={g.memberIds} orgs={orgs} destination={g.destination ?? null}
@@ -533,6 +543,7 @@ export function PreportfolioBoard({ cohortSlug, onConfirmed }: { cohortSlug: str
                   ))}
                 </div>
               </details>
+              {onOpenProject && <button type="button" onClick={() => onOpenProject(g.id)} className="inline-flex min-h-8 items-center gap-1 text-[13px] font-semibold text-emerald-700 hover:underline dark:text-emerald-300" data-testid={`preportfolio-open-${gi}`}>{t('projectsHome.openProject')}<ChevronRight className="h-3.5 w-3.5" /></button>}
               {g.projectId && <p className="text-[10.5px] text-emerald-700 dark:text-emerald-400">{t('orchestrator.preportfolio.isProject', { defaultValue: '✓ confirmado como projeto' })}</p>}
             </div>
           );
