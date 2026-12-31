@@ -1,13 +1,13 @@
 // The first screen of Projetos: three things to do, one card per project.
 // What each card says is decided in shared/project-view.ts; nothing here waits
 // on a model. docs/projects.md → "The Projects page".
-import { ArrowRight, ChevronRight, CloudRain, Download, FileText, FolderPlus, HandCoins, Heart, Layers, MapPin, Mountain, Sun, Users } from 'lucide-react';
+import { ArrowRight, ChevronRight, CloudRain, Download, FileText, FolderPlus, HandCoins, Heart, Layers, MapPin, Mountain, Search, Sun, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { moneyFacts, moneyLine, needLine, nextStep, sceneFor, wantLine, type Lang, type OrgFacts, type ProjectGroup } from '@shared/project-view';
 import { ProjectScene } from './ProjectScene';
 
 export interface ProjectPages { projects: ProjectGroup[]; orgs: OrgFacts[]; alone: string[]; running: boolean; language: Lang }
-export type ProjectsPart = 'home' | 'gather' | 'form' | 'use' | 'project';
+export type ProjectsPart = 'home' | 'gather' | 'form' | 'find' | 'use' | 'project';
 
 export const orgsOf = (d: ProjectPages, p: ProjectGroup) => p.memberIds.map(id => d.orgs.find(o => o.memberId === id)).filter((o): o is OrgFacts => !!o);
 export const NEED_ICON = { flood: CloudRain, heat: Sun, landslide: Mountain } as const;
@@ -59,9 +59,10 @@ export function ProjectsHome({ data, failed, onRetry, slug, lang, applications, 
   const go = 'ml-auto inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300';
   return (
     <div data-testid="projects-home">
-      <div className="mb-6 grid grid-cols-3 gap-2 sm:gap-3">
+      <div className="mb-6 grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
         <Tile icon={FolderPlus} title={t('projectsPage.gather')} hint={t('projectsHome.gatherHint')} onClick={() => onPart('gather')} testId="projects-go-gather" />
         <Tile icon={Users} title={t('projectsHome.form')} hint={!some ? t('projectsHome.formFirst') : alone ? t('projectsHome.alone', { count: alone }) : t('projectsHome.formHint')} onClick={() => onPart('form')} testId="projects-go-form" />
+        <Tile icon={Search} title={t('opportunities.title')} hint={t('opportunities.hint')} onClick={() => onPart('find')} testId="projects-go-find" />
         <Tile icon={Download} title={t('projectsPage.use')} hint={t('projectsHome.useHint')} onClick={() => onPart('use')} testId="projects-go-use" />
       </div>
 

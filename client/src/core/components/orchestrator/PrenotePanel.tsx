@@ -9,7 +9,7 @@
  * marked "ajustado pela coordenação" on the page and drops away by itself when
  * the answers it was written over change.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, ExternalLink, Loader2, Pencil, RefreshCw, X } from 'lucide-react';
 import type { Prenote, PrenoteSectionId } from '@shared/e4-prenote';
@@ -45,11 +45,16 @@ export function PrenotePanel({ cohortSlug, memberId, reloadKey }: { cohortSlug: 
 
   // While the summary is being written, read the page back every few seconds;
   // it lands in the panel and in the print the moment it is stored.
+  // Also while it is out of date: the server starts to write it again only some
+  // seconds after the last answer, and a panel opened in that gap never looked
+  // again. For two minutes at most, in case the writing fails.
+  const stale = !!note?.summaryStale, waited = useRef(0);
   useEffect(() => {
-    if (!authoring) return;
+    if (!authoring && !stale) { waited.current = 0; return; }
+    if (!authoring && ++waited.current > 30) return;
     const id = setTimeout(() => setTick(n => n + 1), 4000);
     return () => clearTimeout(id);
-  }, [authoring, tick]);
+  }, [authoring, stale, tick]);
 
   const refresh = async () => {
     setRefreshFailed(false);

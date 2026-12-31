@@ -64,6 +64,9 @@ import { getSolutionFicha } from '@shared/nbs-solution-fichas';
 import { synergyFactsFrom, synergyExtrasFrom, interestOf, type SynergyFacts } from '@shared/w3-synergies';
 import { proposeSolutionsTable, applyReview, crossAnalysis, doubtsIn, coordinationNoteFor, type SolutionsTable, type PlatformSide, type Hazard3, type CoordinationNote } from '@shared/network-solutions';
 import { networkScope, gridsOf } from '../services/networkFiles';
+import { canLook, fakeSteps, liveSteps, look } from '../services/opportunityFinder';
+import { orgSheet } from '../services/orgSheets';
+import { daysLeft, opportunitiesView } from '@shared/opportunities';
 import { guessOrganisations, asCallFile, readCallFiles, wordsFor, newUsage } from '../services/callFileReader';
 import { platformNotes, platformSaid, platformTenure } from '../services/platformNotes';
 import { lineUp, lineUpKnown, reviewScreen, contradictionsOf, outcomeOf, aliasesFrom, aliasKey, applyFix, carryAnswers, factsOf, isStale, lostFix, partKey, repliesFor, replyKey, type AddedPart, type AddedProject, type Aliases, type Fix, type PlatformProposal, type Words } from '@shared/call-projects';
@@ -1367,6 +1370,59 @@ export function registerCohortRoutes(app: Express): void {
     res.setHeader('Cache-Control', 'no-store');
     res.json(await projectPages((req as any).cohort, req.query.lang === 'en' ? 'en' : 'pt'));
   }));
+  // ═══ FIND OPPORTUNITIES — other money for what the groups already want (docs/opportunities.md) ═══
+  const today = () => new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 10); // Porto Alegre
+  const putSetting = (cohortId: string, key: string, value: unknown) => db.update(cohorts).set({ settings: sql`coalesce(${cohorts.settings}, '{}'::jsonb) || jsonb_build_object(${key}::text, coalesce(${cohorts.settings}->${key}::text, '{}'::jsonb) || ${JSON.stringify(value)}::jsonb)` as any }).where(eq(cohorts.id, cohortId));
+  /** A look takes minutes. One that began longer ago than this died with its server. */
+  const LOOK_ALIVE = 40 * 60_000;
+  const looking = (s: CohortSettings | null | undefined) => !!s?.opportunities?.startedAt && Date.now() - Date.parse(s.opportunities.startedAt) < LOOK_ALIVE;
+  /** Starts a look unless one is running, on any server. True when one is running after this. */
+  const startLook = async (cohort: typeof cohorts.$inferSelect): Promise<boolean> => {
+    const now = new Date().toISOString(), before = new Date(Date.now() - LOOK_ALIVE).toISOString();
+    const [mine] = await db.update(cohorts).set({ settings: sql`coalesce(${cohorts.settings}, '{}'::jsonb) || jsonb_build_object('opportunities', coalesce(${cohorts.settings}->'opportunities', '{}'::jsonb) || jsonb_build_object('startedAt', ${now}::text, 'failedAt', null))` as any })
+      .where(and(eq(cohorts.id, cohort.id), sql`coalesce(${cohorts.settings}->'opportunities'->>'startedAt', '') < ${before}`)).returning({ id: cohorts.id });
+    if (!mine) return true;
+    void (async () => {
+      try {
+        const { orgs } = await projectPages(cohort, 'pt');
+        const states = new Map((await boardData(cohort.id, 'pt')).own);
+        const sheets = orgs.map((o, i) => orgSheet(o, states.get(o.memberId)?.sections, i)).filter(x => x.facts.length > 2);
+        if (!sheets.length) throw new Error('no group has told anything yet');
+        const last = (cohort.settings as CohortSettings | null)?.opportunities?.look;
+        const found = await look(sheets, (last?.findings ?? []).map(f => ({ url: f.call.url, title: f.call.title })), today(), process.env.CBO_FAKE_MODEL === '1' ? fakeSteps : liveSteps);
+        await putSetting(cohort.id, 'opportunities', { look: found, startedAt: null, failedAt: null });
+      } catch (e) {
+        console.warn(`[opportunities] ${cohort.id}: ${e instanceof Error ? e.message : e}`);
+        await putSetting(cohort.id, 'opportunities', { startedAt: null, failedAt: new Date().toISOString() }).catch(() => {});
+      }
+    })();
+    return true;
+  };
+  app.get('/api/cohort/:coordinatorSlug/opportunities', wrap(async (req, res) => {
+    const cohort = (req as any).cohort as typeof cohorts.$inferSelect, s = cohort.settings as CohortSettings | null, o = s?.opportunities;
+    res.setHeader('Cache-Control', 'no-store');
+    // The platform looks again by itself a month after the last look, when somebody opens the page. The first look is somebody's choice.
+    let running = looking(s);
+    if (!running && o?.look && canLook() && daysLeft(today(), o.look.at.slice(0, 10)) > 30 && Date.now() - Date.parse(o.failedAt ?? '1970-01-01') > 86_400_000) running = await startLook(cohort);
+    res.json({ ...opportunitiesView(o?.look, s?.opportunityDecisions ?? {}, today(), req.query.lang === 'en' ? 'en' : 'pt', { running, failed: !running && !!o?.failedAt }), can: canLook() });
+  }));
+  app.post('/api/cohort/:coordinatorSlug/opportunities/look', wrap(async (req, res) => {
+    if (!canLook()) { res.status(503).json({ error: 'no model here' }); return; }
+    const cohort = (req as any).cohort as typeof cohorts.$inferSelect, last = (cohort.settings as CohortSettings | null)?.opportunities?.look;
+    // Pages of funders do not change in a day, and each look costs money.
+    if (last && Date.now() - Date.parse(last.at) < 24 * 3_600_000) { res.status(429).json({ error: 'looked today' }); return; }
+    res.status(202).json({ running: await startLook(cohort) });
+  }));
+  /** The coordination's decision about one call; null takes it back. Nothing is sent to anybody. */
+  app.put('/api/cohort/:coordinatorSlug/opportunities/:callId/decision', wrap(async (req, res) => {
+    const cohort = (req as any).cohort as typeof cohorts.$inferSelect, id = req.params.callId, is = req.body?.is;
+    if (!(cohort.settings as CohortSettings | null)?.opportunities?.look?.findings.some(f => f.call.id === id)) { res.status(404).json({ error: 'call not found' }); return; }
+    if (is === null) await db.update(cohorts).set({ settings: sql`${cohorts.settings} #- array['opportunityDecisions', ${id}::text]` as any }).where(eq(cohorts.id, cohort.id));
+    else if (is === 'going' || is === 'aside') { const c = reqCoordinator(req); await putSetting(cohort.id, 'opportunityDecisions', { [id]: { is, by: c?.name || c?.email || '', at: new Date().toISOString() } }); }
+    else { res.status(400).json({ error: 'going, aside or null' }); return; }
+    res.json({ ok: true });
+  }));
+
   /** ?for=group: the sheet that goes back to them. Otherwise the text for a funder or the city. */
   app.get('/api/cohort/:coordinatorSlug/project-pages/:projectId/print', wrap(async (req, res) => {
     const lang = req.query.lang === 'en' ? 'en' : 'pt';

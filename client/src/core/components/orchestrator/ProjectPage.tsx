@@ -14,11 +14,11 @@ import { NEED_ICON, orgsOf, type ProjectPages } from './ProjectsHome';
 
 export type ProjectTab = 'overview' | 'group' | 'funder';
 const TABS: Array<{ id: ProjectTab; icon: typeof Eye }> = [{ id: 'overview', icon: Eye }, { id: 'group', icon: Users }, { id: 'funder', icon: HandCoins }];
-const primary = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-md bg-emerald-700 px-4 text-[14px] font-semibold text-white hover:bg-emerald-800 disabled:opacity-50';
-const outline = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-md border bg-card px-4 text-[14px] font-semibold text-emerald-800 hover:bg-muted/60 dark:text-emerald-300';
+export const primary = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-md bg-emerald-700 px-4 text-[14px] font-semibold text-white hover:bg-emerald-800 disabled:opacity-50';
+export const outline = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-md border bg-card px-4 text-[14px] font-semibold text-emerald-800 hover:bg-muted/60 dark:text-emerald-300';
 
 /** Copies, and says so where the finger is. */
-function CopyButton({ text, label, className, testId, onCopied }: { text: string; label: string; className: string; testId: string; onCopied?: () => void }) {
+export function CopyButton({ text, label, className, testId, onCopied }: { text: string; label: string; className: string; testId: string; onCopied?: () => void }) {
   const { t } = useTranslation();
   const [state, setState] = useState<'idle' | 'done' | 'failed'>('idle');
   useEffect(() => { if (state === 'idle') return; const h = setTimeout(() => setState('idle'), 2500); return () => clearTimeout(h); }, [state]);
