@@ -358,8 +358,8 @@ export function ProjectPage({ data, id, tab, slug, lang, onTab, onBack, onProjec
           <p className="mt-0.5 text-[14px] text-muted-foreground">{orgs.map(o => o.orgName).join(', ')}{p.suggested && <> · <button type="button" onClick={onForm} className="min-h-8 underline underline-offset-2 hover:text-foreground" data-testid="project-rename">{t('projectPage.suggestedName')}</button></>}</p>
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-          <div className="flex flex-1 rounded-lg bg-stone-200/70 p-1 dark:bg-white/10 sm:flex-none" role="tablist">{TABS.map(({ id: k, icon: Icon }) => (
-            <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => onTab(k)} data-testid={`project-tab-${k}`} className={`inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-[13.5px] font-semibold sm:px-3.5 ${tab === k ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}><Icon className="hidden h-4 w-4 sm:block" aria-hidden="true" />{t(`projectPage.tab.${k}` as 'projectPage.tab.group')}</button>
+          <div className="flex w-full rounded-lg bg-stone-200/70 p-1 dark:bg-white/10 sm:w-auto" role="tablist">{TABS.map(({ id: k, icon: Icon }) => (
+            <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => onTab(k)} data-testid={`project-tab-${k}`} className={`inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-md px-1.5 text-[13.5px] font-semibold leading-tight sm:whitespace-nowrap sm:px-3.5 ${tab === k ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}><Icon className="hidden h-4 w-4 sm:block" aria-hidden="true" />{t(`projectPage.tab.${k}` as 'projectPage.tab.group')}</button>
           ))}</div>
           {p.from === 'board'
             ? <a href={`/api/cohort/${slug}/preportfolio/print?group=${encodeURIComponent(p.id)}`} target="_blank" rel="noreferrer" className={outline} data-testid="project-download"><Download className="h-4 w-4" />{t('projectPage.download')}</a>

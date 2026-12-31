@@ -113,9 +113,15 @@ test.describe('the Projects page', () => {
     await page.goto(`/orchestrator?cohort=${cohort.coordinatorSlug}&view=projects`);
     await page.getByTestId('projects-home-cards').getByRole('button').click({ timeout: 30_000 });
     for (const tab of ['overview', 'group', 'funder']) {
-      await page.getByTestId(`project-tab-${tab}`).click();
+      await page.getByTestId(`project-tab-${tab}`).click({ timeout: 5_000 });
       await expect(page.getByTestId(`project-tab-${tab}`)).toHaveAttribute('aria-selected', 'true');
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), tab).toBeLessThanOrEqual(0);
+      // The page's own font may not load, and the one in its place is wider: the machine must not decide the result.
+      for (const font of ['Poppins', 'Verdana, DejaVu Sans', 'Courier New, Liberation Mono']) {
+        await page.addStyleTag({ content: `* { font-family: ${font} !important }` });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${tab} in ${font}`).toBeLessThanOrEqual(0);
+      }
+      await page.addStyleTag({ content: `* { font-family: Poppins !important }` });
+      if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/phone-${tab}.png` });
     }
   });
 });
