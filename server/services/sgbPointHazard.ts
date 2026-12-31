@@ -132,6 +132,21 @@ function nearestSector(types: Set<string>, lat: number, lng: number): { m: numbe
   }
   return best;
 }
+/** The SGB risk sectors that hold this point or lie within `withinM` of it, as the survey recorded them. */
+export function riskSectorsNear(lat: number, lng: number, withinM = 100): Array<{ tipo: string; grau: string; metres: number; people: number | null; surveyedAt: number | null; streets: string; geometry: unknown }> {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return [];
+  const pt = turf.point([lng, lat]);
+  const out = [];
+  for (const { f, bbox } of [...sectorsOf(WET), ...sectorsOf(MASS)]) {
+    if (bboxFloorM(lat, lng, bbox) > withinM) continue;
+    const m = turf.booleanPointInPolygon(pt, f) ? 0 : turf.pointToPolygonDistance(pt, f, { units: 'meters' });
+    if (m > withinM) continue;
+    const p = f.properties;
+    out.push({ tipo: p.tipolo_g1, grau: p.grau_risco ?? '', metres: Math.round(m), people: Number(p.num_pess) > 0 ? Number(p.num_pess) : null, surveyedAt: Number(p.data_setor) || null, streets: String((p as { local?: string }).local ?? ''), geometry: f.geometry });
+  }
+  return out.sort((a, b) => a.metres - b.metres);
+}
+
 /** Metres to the nearest SGB mass-movement risk sector (0 = inside one). */
 export function nearestLandslideSectorM(lat: number, lng: number): number | null {
   return nearestSector(MASS, lat, lng)?.m ?? null;

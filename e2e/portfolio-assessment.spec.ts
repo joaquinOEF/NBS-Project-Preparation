@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openProjects } from './helpers/projectsPage';
 import { randomUUID } from 'node:crypto';
 import { TestApi } from './helpers/testApi';
 import { createEmptyCboState } from '../shared/cbo-schema';
@@ -169,7 +170,7 @@ test.describe('the assessment — who receives it', () => {
     const url = `/api/cohort/${cohort.coordinatorSlug}/preportfolio`;
     await page.request.post(`${url}/generate`, { data: {} });
     await page.reload();
-    await page.getByTestId('view-projects').click();
+    await openProjects(page, 'form');
     const box = page.getByTestId('assessment-0');
     await box.locator('summary').first().click({ timeout: 30_000 });
     await expect(page.getByTestId('assessment-internal-0')).toBeVisible();
@@ -191,7 +192,7 @@ test.describe('the assessment — who receives it', () => {
     await expect.poll(async () => { const d = await (await page.request.get(url)).json(); return [d.records?.[first]?.upkeep, d.groups[0].receiver, d.groups[0].cityContact]; }, { timeout: 10_000 })
       .toEqual(['Mutirão mensal', 'ext:Parceira Exemplo', 'Secretaria do Verde']);
     await page.reload();
-    await page.getByTestId('view-projects').click();
+    await openProjects(page, 'form');
     await page.getByTestId('assessment-0').locator('summary').first().click({ timeout: 30_000 });
     await page.getByTestId('assessment-record-0').locator('summary').click();
     await expect(page.getByTestId('record-partner-0')).toHaveValue('Parceira Exemplo');

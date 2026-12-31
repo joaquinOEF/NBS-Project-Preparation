@@ -41,6 +41,8 @@ export interface PrintGroup {
   id: string; title: string; memberIds: string[]; story?: string; learnings?: string; quote?: string;
   /** Layer 3, when it has been written for these members as they stand. */
   narrative?: { title: string; why: string; synergies: string[]; cautions: string[] } | null;
+  /** 'old' = the proposals changed after it was written; 'wrong' = it prices a size said about another solution, so it is not printed. */
+  textState?: 'ok' | 'old' | 'wrong';
 }
 
 const brl = (n: number) => `R$ ${Math.round(n).toLocaleString('pt-BR')}`;
@@ -63,8 +65,11 @@ export function renderPreportfolioHtml(input: {
   prenotes: Map<string, Prenote>;
   /** Projects of funding applications that are not in these pages, and why. */
   callsLeftOut?: LeftOut[];
+  /** Per organisation, what its record's columns do not say: a corrected name, what they want beyond the catalogue, a place that moved. */
+  notes?: Map<string, string[]>;
 }): string {
-  const { groups, orgs, prenotes } = input;
+  const { orgs, prenotes } = input;
+  const groups = input.groups.map(g => (g.textState === 'wrong' && g.narrative ? { ...g, narrative: { ...g.narrative, why: '', synergies: [], cautions: [] } } : g));
   const cards = groups.map(g => ({ g, c: projectCard(g.memberIds, orgs, 'pt') }));
   const priced = cards.filter(x => x.c.budget);
   const low = priced.reduce((s, x) => s + x.c.budget!.low, 0);
@@ -82,7 +87,7 @@ export function renderPreportfolioHtml(input: {
       <div><strong>${nOrgs}</strong><span>organizações da Rede</span></div>
       <div><strong>${high ? `${brl(low)}–${brl(high)}` : '—'}</strong><span>estimativa somada${priced.length < cards.length ? ` (${cards.length - priced.length} sem valor ainda)` : ''}</span></div>
     </div>
-    ${pilot ? `<p class="pilot"><strong>Escala piloto:</strong> ${pilot === pricedOrgs ? `nenhum dos ${pilot} tamanhos foi medido` : `${pilot} de ${pricedOrgs} tamanhos ainda não ${pilot === 1 ? 'foi medido' : 'foram medidos'}`} na visita técnica. ${pilot === 1 ? 'Esse é o tamanho dito' : 'São os tamanhos ditos'} pelas organizações no Encontro 3, e a estimativa é dessa escala; a medição na visita técnica fecha o tamanho de cada projeto.</p>` : ''}
+    ${pilot ? `<p class="pilot"><strong>Escala piloto:</strong> ${pilot === pricedOrgs ? (pilot === 1 ? 'o tamanho ainda não foi medido' : `nenhum dos ${pilot} tamanhos foi medido`) : `${pilot} de ${pricedOrgs} tamanhos ainda não ${pilot === 1 ? 'foi medido' : 'foram medidos'}`} na visita técnica. ${pilot === 1 ? 'Esse é o tamanho dito' : 'São os tamanhos ditos'} pelas organizações no Encontro 3, e a estimativa é dessa escala; a medição na visita técnica fecha o tamanho de cada projeto.</p>` : ''}
     <p><strong>Quando podem começar:</strong> ${byHorizon.map(([h, n]) => `${esc(HORIZON_LABEL[h].pt)}: ${n} ${n === 1 ? 'projeto' : 'projetos'}`).join(' · ') || '—'}.</p>
     ${risks.length ? `<p><strong>Riscos que respondem:</strong> ${esc(risks.join(', '))}.</p>` : ''}
     ${placesMap(cards.flatMap(({ c }, i) => c.places.map(p => ({ ...p, n: i + 1 }))), 'Os lugares, numerados pelo projeto a que pertencem.')}
@@ -98,13 +103,13 @@ export function renderPreportfolioHtml(input: {
       const o = orgs.find(x => x.memberId === id);
       const p = prenotes.get(id);
       if (!o) return '';
-      const measured = p?.solution?.areaM2 ? `${p.solution.areaM2.toLocaleString('pt-BR')} m²` : p?.solution?.units ? `${p.solution.units}` : '';
+      const measured = o.sizeOfAnother ? '' : p?.solution?.areaM2 ? `${p.solution.areaM2.toLocaleString('pt-BR')} m²` : p?.solution?.units ? `${p.solution.units}` : '';
       // Whose number the size is — measured at the visit, or the pilot they named.
       const size = measured ? `${measured} · ${o.sizeMeasured ? 'medido na visita técnica' : 'escala piloto, dita no Encontro 3'}` : '';
       const ind = (p?.indicators ?? []).map(x => x.label).join(' · ');
       return `<tr>
         <td><strong>${esc(o.orgName)}</strong><span class="sub">${esc(o.bairro)}</span></td>
-        <td>${esc(o.solutionLabel ?? 'sem solução ainda')}${size ? `<span class="sub">${esc(size)}</span>` : ''}${ind ? `<span class="sub">Indicadores: ${esc(ind)}</span>` : ''}</td>
+        <td>${esc(o.solutionLabel ?? 'sem solução ainda')}${o.solutionLabel && o.confirmed === false ? '<span class="sub"><b>falta confirmar com a organização</b></span>' : ''}${size ? `<span class="sub">${esc(size)}</span>` : ''}${ind ? `<span class="sub">Indicadores: ${esc(ind)}</span>` : ''}${(input.notes?.get(id) ?? []).map(x => `<span class="sub"><b>${esc(x)}</b></span>`).join('')}</td>
         <td>${o.budget ? esc(`${brl(o.budget.low)}–${brl(o.budget.high)}`) : 'a estimar'}</td>
         <td>${esc(HORIZON_LABEL[o.horizon].pt)}${o.horizonWhy.length ? `<span class="sub">${esc(o.horizonWhy.join('; '))}</span>` : ''}</td>
         <td>${o.visited ? 'visita ✓' : 'sem visita'}${p ? `<span class="sub">${esc(p.status)}</span>` : ''}</td>
@@ -115,6 +120,7 @@ export function renderPreportfolioHtml(input: {
     <p class="num">Projeto ${i + 1}</p>
     <h2>${esc(g.title || g.narrative?.title || c.reason)}</h2>
     <p class="why">${esc(c.reason)}.</p>
+    ${g.textState && g.textState !== 'ok' ? `<p class="outside"><strong>Texto a atualizar:</strong> as propostas mudaram depois que o texto sobre este grupo foi escrito${g.textState === 'wrong' ? ', e ele não aparece aqui' : ''}. Atualize em Formar projetos.</p>` : ''}
     ${g.narrative?.why ? `<h3>Por que juntas</h3><p>${esc(g.narrative.why)}</p>` : ''}
     ${g.narrative?.synergies.length ? `<h3>O que fazem melhor juntas</h3><ul>${g.narrative.synergies.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
     ${outsideOf([c]).length ? `<p class="outside">Fora da soma: ${esc(outsideOf([c]).join('; '))}.</p>` : ''}
@@ -126,7 +132,7 @@ export function renderPreportfolioHtml(input: {
     <h3>O que cada organização traz</h3>
     <table><thead><tr><th>Organização</th><th>Solução</th><th>Estimativa</th><th>Quando</th><th>Situação</th></tr></thead><tbody>${rows}</tbody></table>
     ${c.unpriced.length ? `<p class="src">Sem valor ainda, fora da soma: ${esc(c.unpriced.join(', '))}.</p>` : ''}
-    ${c.planLinks.length ? `<h3>Conexões com os planos da cidade</h3><ul>${c.planLinks.map(l => `<li><strong>${esc(l.title)}${l.owner ? ` (${esc(l.owner)})` : ''}</strong> — ${esc(l.orgName)}: ${esc(l.connection)}<br><span class="src">Trecho: “${esc(l.passage)}”</span></li>`).join('')}</ul>` : ''}
+    ${c.planLinks.length ? `<h3>Conexões com os planos da cidade</h3><ul>${c.planLinks.map(l => `<li><strong>${esc(l.title)}${l.owner ? ` (${esc(l.owner)})` : ''}</strong> — ${esc(l.orgName)}${orgs.find(o => o.orgName === l.orgName)?.sizeOfAnother ? '' : `: ${esc(l.connection)}`}<br><span class="src">Trecho: “${esc(l.passage)}”</span></li>`).join('')}</ul>` : ''}
     ${g.narrative?.cautions.length ? `<h3>Pontos de atenção</h3><ul>${g.narrative.cautions.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
     ${g.learnings ? `<h3>O que a Rede aprendeu</h3><p>${md(g.learnings)}</p>` : ''}
   </section>`;
@@ -139,7 +145,7 @@ export function renderPreportfolioHtml(input: {
     docLabel: 'Pré-portfólio de projetos',
     heading: input.cohortName,
     sub: 'Soluções de base comunitária baseadas na natureza — Porto Alegre',
-    audience: 'Para a Rede, a coordenação e os parceiros — um primeiro arranjo dos projetos, antes da estruturação financeira',
+    audience: 'Uso interno da Rede e da coordenação — um primeiro arranjo dos projetos, antes da estruturação financeira',
     verdict: null,
     bodyHtml: cover + pages,
     foot: 'Gerado a partir das propostas iniciais de cada organização (Encontro 4), das fichas técnicas das soluções e do arranjo feito pela coordenação. Valores são estimativas de projeto sobre preços publicados, não cotações; a soma deixa de fora o que ainda não tem valor.',

@@ -17,6 +17,7 @@ export function PreportfolioMap({ orgs, groups }: { orgs: PortfolioOrg[]; groups
   const map = useRef<L.Map | null>(null);
   const layer = useRef<L.LayerGroup | null>(null);
   const userMoved = useRef(false);
+  const bounds = useRef<L.LatLngBounds | null>(null);
 
   useEffect(() => {
     if (!el.current || map.current) return;
@@ -28,7 +29,10 @@ export function PreportfolioMap({ orgs, groups }: { orgs: PortfolioOrg[]; groups
     // A person's gesture, not a programmatic fit.
     el.current.addEventListener('pointerdown', () => { userMoved.current = true; });
     map.current = m;
-    return () => { m.remove(); map.current = null; };
+    // The board can be mounted while another screen shows: measure, and fit, when it gets its size.
+    const seen = new ResizeObserver(() => { if (!el.current?.offsetWidth) return; m.invalidateSize(); if (bounds.current && !userMoved.current) m.fitBounds(bounds.current, { padding: [44, 44], maxZoom: 15 }); });
+    seen.observe(el.current);
+    return () => { seen.disconnect(); m.remove(); map.current = null; };
   }, []);
 
   useEffect(() => {
@@ -55,6 +59,7 @@ export function PreportfolioMap({ orgs, groups }: { orgs: PortfolioOrg[]; groups
     // Fitted after layout settles (the board grows around the map after it
     // mounts), and again on every change until the coordinator moves the map —
     // after that, their view is theirs to keep.
+    bounds.current = pts.length ? L.latLngBounds(pts) : null;
     if (pts.length && !userMoved.current) {
       const h = requestAnimationFrame(() => {
         m.invalidateSize();

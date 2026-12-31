@@ -1497,6 +1497,7 @@ export default function OrchestratorLandingPage() {
   // Encontros | Organizações | Projetos. The choice rides in the URL (?view=projects) for
   // the same reason the cohort does: a reload must land where the coordinator
   // was, and a link to "the projects" must be sendable.
+  const [insideProject, setInsideProject] = useState(false);
   const [view, setView] = useState<PageView>(() => {
     if (typeof window === 'undefined') return 'orgs';
     const asked = new URLSearchParams(window.location.search).get('view');
@@ -1508,7 +1509,10 @@ export default function OrchestratorLandingPage() {
     setView(v);
     const url = new URL(window.location.href);
     if (v === 'orgs') url.searchParams.delete('view'); else url.searchParams.set('view', v);
+    // A tab opens on its first screen; the Projects page keeps its own place in the address.
+    for (const k of ['part', 'project', 'tab', 'edital', 'tela']) url.searchParams.delete(k);
     window.history.replaceState(null, '', url.toString());
+    window.dispatchEvent(new PopStateEvent('popstate'));
   };
   const [createProjectOpen, setCreateProjectOpen] = useState(false);
   const [createProjectInitial, setCreateProjectInitial] = useState<{ title?: string; memberIds?: string[] } | null>(null);
@@ -1988,10 +1992,10 @@ export default function OrchestratorLandingPage() {
     <div className="min-h-screen relative bg-gradient-to-b from-[#F2EDE0] via-white to-[#F2EDE0] dark:from-slate-950 dark:via-background dark:to-slate-950">
       {/* Header — carries the Rede SCbN POA palette (colors only, no logo:
           the platform serves the whole network, not one org). */}
-      <header className="relative z-10 px-6 sm:px-10 py-6 border-b border-[#3F4A46]/10 dark:border-foreground/5 bg-background/40 backdrop-blur-sm">
+      <header className="relative z-10 px-4 sm:px-10 py-6 border-b border-[#3F4A46]/10 dark:border-foreground/5 bg-background/40 backdrop-blur-sm">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-white/80 border border-[#3F4A46]/10 dark:bg-amber-950/40 dark:border-transparent flex items-center justify-center">
+            <div className="w-10 h-10 shrink-0 max-[380px]:hidden rounded-lg bg-white/80 border border-[#3F4A46]/10 dark:bg-amber-950/40 dark:border-transparent flex items-center justify-center">
               <RedeMark size="md" />
             </div>
             <div>
@@ -2088,7 +2092,7 @@ export default function OrchestratorLandingPage() {
         {/* Cohort header — singleton model. One cohort for the pilot,
             no slug to manage. Reset (with confirmation) wipes members and
             restores the default workshop cadence. */}
-        <div className="mb-4 rounded-xl border border-foreground/10 bg-card/60 px-4 py-3">
+        <div className={`mb-4 rounded-xl border border-foreground/10 bg-card/60 px-4 py-3 ${insideProject ? 'hidden sm:block' : ''}`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2 min-w-0">
               <span className="inline-flex items-center text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300">
@@ -2501,6 +2505,7 @@ export default function OrchestratorLandingPage() {
 
           {view === 'projects' && (
             <ProjectsView
+              onInside={setInsideProject}
               projects={cohortProjects}
               members={members}
               cohortId={cohort?.id ?? null}
@@ -2511,6 +2516,7 @@ export default function OrchestratorLandingPage() {
               onArchive={handleArchiveProject}
               onDelete={setProjectDeleteTarget}
               filesSlot={setFilesSlot}
+              onOpenOrg={id => { const p = projectById.get(id); if (p) openCbo(p, Number(memberById.get(id)?.snapshotPhase ?? 0) >= 4 ? 'documentos' : 'perfil'); }}
               report={<SynergyPanel cohortId={cohort?.id ?? null} coordinatorSlug={cohort?.coordinatorSlug ?? null} excluded={projects.filter(p => p.excludeFromPortfolio).length} filesSlot={filesSlot} />}
             />
           )}

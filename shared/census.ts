@@ -228,7 +228,7 @@ export function combinedCensusLine(c: CensusAround | null | undefined, places: n
   if (opts.heat && c.noTreesShare !== null) parts.push(pt ? `${pct(c.noTreesShare)} das casas estão em ruas sem árvores` : `${pct(c.noTreesShare)} of homes are on treeless streets`);
   if (c.incomeMedian !== null) parts.push(pt ? `a renda típica do responsável é ${brl(c.incomeMedian, opts.lang)}` : `the typical household-head income is ${brl(c.incomeMedian, opts.lang)}`);
   const last = parts.pop()!;
-  const text = parts.length ? `${parts.join('; ')}; ${pt ? 'e' : 'and'} ${last}.` : `${last}.`;
+  const text = parts.length ? `${parts.join('; ')}${parts.length > 1 ? ';' : ''} ${pt ? 'e' : 'and'} ${last}.` : `${last}.`;
   return { text, source: pt ? 'IBGE, Censo 2022 (cada setor contado uma vez)' : 'IBGE, 2022 Census (each tract counted once)' };
 }
 
@@ -238,4 +238,13 @@ export function beneficiariesHint(c: CensusAround | null | undefined, lang: Lang
   return lang === 'pt'
     ? `Pelo Censo 2022, cerca de ${fmt(c.people, 'pt')} pessoas moram num raio de 300 m daqui${c.children ? `, ${fmt(c.children, 'pt')} delas com até 14 anos` : ''}.`
     : `By the 2022 Census, about ${fmt(c.people, 'en')} people live within 300 m of here${c.children ? `, ${fmt(c.children, 'en')} of them aged 14 or under` : ''}.`;
+}
+
+/** A joined figure hides the poorest place: with several, how many people altogether, then people and typical income at each. */
+export function censusByPlace(places: Array<{ orgName: string; censusTracts?: Record<string, WeightedTract> }>, joined: CensusAround | null, line: { text: string; source: string } | null, lang: Lang): { text: string; source: string } | null {
+  const each = places.map(p => ({ name: p.orgName, c: summariseTracts(p.censusTracts ?? {}) })).filter((x): x is { name: string; c: CensusAround } => !!x.c && x.c.people > 0);
+  if (each.length < 2 || !joined || !line) return line;
+  const pt = lang === 'pt', all = combinedCensusLine({ ...joined, incomeMedian: null }, each.length, { lang, withRace: true });
+  const at = each.map(({ name, c }) => `${name}: ${pt ? `cerca de ${fmt(c.people, 'pt')} moradores` : `about ${fmt(c.people, 'en')} residents`}${c.incomeMedian !== null ? `${pt ? ', renda típica do responsável' : ', typical household-head income'} ${brl(c.incomeMedian, lang)}` : ''}`);
+  return { text: `${all!.text} ${pt ? 'Em cada lugar:' : 'At each place:'} ${at.join('; ')}.`, source: line.source };
 }

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openProjects } from './helpers/projectsPage';
 import { randomUUID } from 'node:crypto';
 import ExcelJS from 'exceljs';
 import { TestApi } from './helpers/testApi';
@@ -66,7 +67,7 @@ test.describe('a focused report prints what was asked', () => {
 
     // No confirmed table yet: the buttons that need one are off.
     await page.goto('/orchestrator');
-    await page.getByTestId('view-projects').click();
+    await openProjects(page, 'use');
     await expect(page.getByTestId('synergy-focus-familia')).toBeDisabled();
     await expect(page.getByTestId('synergy-focus-rede')).toBeEnabled();
 
@@ -84,7 +85,7 @@ test.describe('a focused report prints what was asked', () => {
     for (const lang of ['en', 'pt']) {
       await page.evaluate(l => localStorage.setItem('i18nextLng', l), lang);
       await page.reload();
-      await page.getByTestId('view-projects').click();
+      await openProjects(page, 'use');
       await expect(page.getByTestId('synergy-print')).toBeVisible();
       for (const width of [360, 390, 430]) {
         await page.setViewportSize({ width, height: 844 });
@@ -105,7 +106,7 @@ test.describe('a focused report prints what was asked', () => {
     await page.request.put(`/api/cohort/${slug}/network-files/${up.file.id}/table`, { data: {} });
 
     await page.reload();
-    await page.getByTestId('view-projects').click();
+    await openProjects(page, 'use');
     await expect(page.getByTestId('synergy-focus-familia')).toBeEnabled();
     await page.getByTestId('synergy-options').click();
     // Everything is on to begin with; switch off all but "por família".

@@ -8,7 +8,7 @@
 // starting points — a line is a title and a set of organisations, which is
 // exactly what a project is made of.
 
-import { useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Archive, ArchiveRestore, ExternalLink, FileText, Link as LinkIcon, MessageCircle, Plus, Trash2, Users } from 'lucide-react';
 import type { CohortMember, CohortProject } from '@shared/cohort-schema';
@@ -17,16 +17,31 @@ import { Card, CardContent } from '@/core/components/ui/card';
 import { PreportfolioBoard } from './PreportfolioBoard';
 import { CallFiles } from './CallFiles';
 import { ApplicationOverviews } from './ApplicationOverviews';
-import { DownloadEverything, HowProjectsForm, PageSection } from './ProjectsPageParts';
+import { DownloadEverything, PartScreen } from './ProjectsPageParts';
+import { ProjectsHome, type ProjectPages, type ProjectsPart } from './ProjectsHome';
+import { ProjectPage, type ProjectTab } from './ProjectPage';
 
 export function projectLinkUrl(p: { capabilityToken: string }): string {
   return `${window.location.origin}/cbo-profile?p=${p.capabilityToken}`;
 }
 
+/** Where the reader is, in the address: a reload, the back button and a link sent to a colleague all land there. */
+interface Place { part: ProjectsPart; project: string | null; tab: ProjectTab }
+function placeFromUrl(): Place {
+  const q = new URLSearchParams(window.location.search);
+  const part = q.get('part'), project = q.get('project'), tab = q.get('tab');
+  if (project) return { part: 'project', project, tab: tab === 'group' || tab === 'funder' ? tab : 'overview' };
+  // A report links to one project's check with ?edital=…&tela=…: that lives with the files.
+  return { part: part === 'gather' || part === 'form' || part === 'use' ? part : q.get('edital') ? 'gather' : 'home', project: null, tab: 'overview' };
+}
 
 export function ProjectsView({
-  projects, members, cohortId, cohortSlug, onCreate, onShare, onArchive, onDelete, onRefresh, filesSlot, report,
+  projects, members, cohortId, cohortSlug, onCreate, onShare, onArchive, onDelete, onRefresh, filesSlot, report, onOpenOrg, onInside,
 }: {
+  /** One project is open: on a phone the page keeps its room for it. */
+  onInside?: (inside: boolean) => void;
+  /** Opens an organisation's drawer, where the coordination writes down what it answered. */
+  onOpenOrg?: (memberId: string) => void;
   /** Where the coordination's other files are shown (the report owns their state and draws them here). */
   filesSlot?: (el: HTMLElement | null) => void;
   /** The network's report, the last part of the page. */
@@ -47,27 +62,75 @@ export function ProjectsView({
   const isPt = i18n.language?.startsWith('pt');
   const byId = new Map(members.map(m => [m.id, m]));
   const [showArchived, setShowArchived] = useState(false);
-  const [read, setRead] = useState({ applications: 0, projects: 0, files: 0 });
+  const [read, setRead] = useState<Array<{ id: string; label: string; projects: number }>>([]);
+  const [place, setPlace] = useState<Place>(placeFromUrl);
+  const go = useCallback((to: Partial<Place> & { part: ProjectsPart }, anchor?: string) => {
+    const next: Place = { project: null, tab: 'overview', ...to };
+    const url = new URL(window.location.href);
+    for (const k of ['part', 'project', 'tab', 'edital', 'tela']) url.searchParams.delete(k);
+    if (next.part === 'project' && next.project) { url.searchParams.set('project', next.project); if (next.tab !== 'overview') url.searchParams.set('tab', next.tab); }
+    else if (next.part !== 'home') url.searchParams.set('part', next.part);
+    window.history.pushState(null, '', url.toString());
+    setPlace(next);
+    requestAnimationFrame(() => (anchor ? document.getElementById(anchor) : top.current)?.scrollIntoView({ block: 'start' }));
+  }, []);
+  const top = useRef<HTMLDivElement | null>(null);
+  const inside = place.part === 'project';
+  useEffect(() => { onInside?.(inside); return () => onInside?.(false); }, [inside]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const on = () => setPlace(placeFromUrl()); window.addEventListener('popstate', on); return () => window.removeEventListener('popstate', on); }, []);
+
+  // What the cards and the project pages say, read again whenever something they are built from changes.
+  const lang = isPt ? 'pt' : 'en';
+  const [pages, setPages] = useState<ProjectPages | null>(null);
+  const [failed, setFailed] = useState(false);
+  const turn = useRef(0);
+  const loadPages = useCallback(async () => {
+    if (!cohortSlug) return;
+    const mine = ++turn.current;
+    const r = await fetch(`/api/cohort/${cohortSlug}/project-pages?lang=${lang}`, { credentials: 'include' }).catch(() => null);
+    const d = r?.ok ? await r.json().catch(() => null) as ProjectPages | null : null;
+    if (mine !== turn.current) return;
+    setFailed(!d);
+    if (d) setPages(d);
+  }, [cohortSlug, lang]);
+  useEffect(() => { setPages(null); }, [cohortSlug, lang]);
+  const madeKey = projects.map(p => `${p.id}${p.archivedAt ?? ''}${p.title}`).join('|');
+  useEffect(() => { if (place.part === 'home' || place.part === 'project') void loadPages(); }, [loadPages, place.part, place.project, madeKey]);
+  useEffect(() => {
+    const on = () => void loadPages(), names = ['preportfolio-saved', 'call-files-changed', 'call-files-read', 'focus'];
+    names.forEach(n => window.addEventListener(n, on)); return () => names.forEach(n => window.removeEventListener(n, on));
+  }, [loadPages]);
+  // While the names and texts are being written, look again now and then.
+  useEffect(() => { if (!pages?.running) return; const h = setTimeout(() => void loadPages(), 4000); return () => clearTimeout(h); }, [pages, loadPages]);
 
   const live = projects.filter(p => !p.archivedAt);
   const archived = projects.filter(p => !!p.archivedAt);
   const shown = showArchived ? projects : live;
 
   return (
-    <div data-testid="projects-view">
-      <h2 className="text-[22px] font-semibold tracking-tight">{t('projectsPage.title')}</h2>
-      <p className="mb-5 max-w-[70ch] text-[14px] text-muted-foreground">{t('projectsPage.lede')}</p>
-      {cohortSlug && <ApplicationOverviews key={cohortSlug} slug={cohortSlug} onCount={setRead} />}
-      <HowProjectsForm organisations={members.length} files={read.files} read={read.projects} created={live.length} />
-      {/* Projects read from an application's files (docs/call-files.md). Keyed by network,
-          like the board below: an admin's page starts on the default one, and its late
-          reply must never land on the network they opened. */}
-      <PageSection id="gather" title={t('projectsPage.gather')} hint={t('projectsPage.gatherHint')}>
+    <div data-testid="projects-view" ref={top} className="scroll-mt-4">
+      {place.part === 'home' && <>
+        <h2 className="text-[24px] font-semibold tracking-tight">{t('projectsPage.title')}</h2>
+        <p className="mb-5 max-w-[70ch] text-[14.5px] text-muted-foreground">{t('projectsPage.lede')}</p>
+        {cohortSlug && <ProjectsHome data={pages} failed={failed} onRetry={() => void loadPages()} slug={cohortSlug} lang={lang} applications={read} onPart={(part, anchor) => go({ part }, anchor)} onProject={project => go({ part: 'project', project })} />}
+      </>}
+      {place.part === 'project' && place.project && cohortSlug && (pages
+        ? <ProjectPage data={pages} id={place.project} tab={place.tab} slug={cohortSlug} lang={lang} onTab={tab => go({ part: 'project', project: place.project, tab })} onBack={() => go({ part: 'home' })}
+            onProject={project => go({ part: 'project', project })} onForm={() => go({ part: 'form' })} onOrg={id => onOpenOrg?.(id)} onSaved={() => void loadPages()} />
+        : failed ? <p className="rounded-xl border bg-card p-5 text-[14px]" role="alert">{t('projectsHome.failed')} <button type="button" onClick={() => void loadPages()} className="font-semibold text-emerald-700 underline underline-offset-2">{t('projectsHome.retry')}</button></p>
+          : <div className="h-[420px] animate-pulse rounded-xl border bg-card/60" aria-busy="true" />)}
+      {/* ⚠️ The three parts stay mounted while another screen shows: a file being read, a board
+          being saved or a report being written goes on, and is there on the way back.
+          Projects read from an application's files (docs/call-files.md) are keyed by network,
+          like the board: an admin's page starts on the default one, and its late reply must
+          never land on the network they opened. */}
+      <PartScreen id="gather" shown={place.part === 'gather'} onBack={() => go({ part: 'home' })} title={t('projectsPage.gather')} hint={t('projectsPage.gatherHint')}>
         {cohortSlug && <CallFiles key={cohortSlug} slug={cohortSlug} />}
+        <div id="applications" className="scroll-mt-4">{cohortSlug && <ApplicationOverviews key={cohortSlug} slug={cohortSlug} onCount={setRead} />}</div>
         <div ref={filesSlot} />
-      </PageSection>
-      <PageSection id="form" title={t('projectsPage.form')} hint={t('projectsPage.formHint')}>
-      {cohortSlug && <PreportfolioBoard key={cohortSlug} cohortSlug={cohortSlug} onConfirmed={onRefresh} />}
+      </PartScreen>
+      <PartScreen id="form" shown={place.part === 'form'} onBack={() => go({ part: 'home' })} title={t('projectsHome.form')} hint={t('projectsPage.formHint')}>
+      {cohortSlug && <PreportfolioBoard key={cohortSlug} cohortSlug={cohortSlug} onConfirmed={onRefresh} onOpenProject={project => go({ part: 'project', project })} />}
       {/* Below the board: the projects it CREATED (and any made by hand). The
           board is where projects are formed — the suggestion, the synergy
           report's lines and the hand moves all live there now. */}
@@ -226,8 +289,8 @@ export function ProjectsView({
           })}
         </div>
       )}
-      </PageSection>
-      {report && <PageSection id="use" title={t('projectsPage.use')} hint={t('projectsPage.useHint')}>{cohortSlug && <DownloadEverything slug={cohortSlug} />}{report}</PageSection>}
+      </PartScreen>
+      {report && <PartScreen id="use" shown={place.part === 'use'} onBack={() => go({ part: 'home' })} title={t('projectsPage.use')} hint={t('projectsPage.useHint')}>{cohortSlug && <DownloadEverything slug={cohortSlug} />}{report}</PartScreen>}
     </div>
   );
 }

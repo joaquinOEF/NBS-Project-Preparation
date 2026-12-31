@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openProjects } from './helpers/projectsPage';
 import { randomUUID } from 'node:crypto';
 import { TestApi } from './helpers/testApi';
 
@@ -60,7 +61,7 @@ test.describe("a call's files — from upload to what the answers add up to", ()
       await route.fulfill({ response }).catch(() => {});
       delivered++;
     });
-    await page.goto(`/orchestrator?cohort=${slug}&view=projects`);
+    await page.goto(`/orchestrator?cohort=${slug}&view=projects&part=gather`);
     const list = page.getByTestId('call-files');
     await expect(list).toContainText('Fundo Tarde', { timeout: 30_000 });
     expect(held, 'the page asked for another network first').toBeGreaterThan(0);
@@ -141,7 +142,7 @@ test.describe("a call's files — from upload to what the answers add up to", ()
 
     // On the coordinator's screen: the call, its review one screen at a time, and what it adds up to.
     await page.goto('/orchestrator');
-    await page.getByTestId('view-projects').click();
+    await openProjects(page, 'gather');
     await expect(page.getByTestId('call')).toHaveAttribute('data-status', 'ready');
     await expect(page.getByTestId('call-outcome-row').filter({ hasText: 'Quintal que Bebe a Chuva' })).toHaveAttribute('data-state', 'in');
     await page.getByTestId('call-review-open').click();
@@ -156,7 +157,7 @@ test.describe("a call's files — from upload to what the answers add up to", ()
     // In English every label the platform writes is English: the review, the table and why a row is open.
     await page.evaluate(() => (window as any).localStorage.setItem('i18nextLng', 'en'));
     await page.reload();
-    await page.getByTestId('view-projects').click();
+    await openProjects(page, 'gather');
     await expect(page.getByTestId('call-files')).toContainText('Add an application');
     await page.getByTestId('call-checks').locator('> summary').click();
     await expect(page.getByTestId('call-pending').first()).toContainText('waiting for the organisation');
@@ -176,7 +177,7 @@ test.describe("a call's files — from upload to what the answers add up to", ()
       await route.fulfill({ response, json: { calls: j.calls.map((c: any) => ({ ...c, status: 'failed', error: 'provider 500: {"x":1}' })) } });
     });
     await page.reload();
-    await page.getByTestId('view-projects').click();
+    await openProjects(page, 'gather');
     await expect(page.getByTestId('call')).toHaveAttribute('data-status', 'failed');
     await expect(page.getByTestId('call')).toContainText('The earlier reading still stands');
     await expect(page.getByTestId('call')).not.toContainText('provider 500');
@@ -330,7 +331,7 @@ test.describe("a call's files — from upload to what the answers add up to", ()
     expect(Object.keys((await JSZip.loadAsync(await (await page.request.get(`${zipUrl}?lang=en`)).body())).files)).toContain('START-HERE.html');
 
     // The page: the application first, nothing to answer, each project one click away.
-    await page.goto('/orchestrator?view=projects');
+    await page.goto('/orchestrator?view=projects&part=gather');
     await expect(page.getByTestId('app-lead')).toContainText('3 projetos, R$ 1.600.000 pedidos ao todo. A candidatura prevê 9.', { timeout: 20_000 });
     await expect(page.getByTestId('app-finding-land')).toBeVisible();
     await expect(page.getByTestId('app-confirmed')).toContainText('0 de 3');
@@ -343,12 +344,10 @@ test.describe("a call's files — from upload to what the answers add up to", ()
     await page.keyboard.press('Escape');
     await page.getByTestId('app-project-back').click();
     await expect(page.getByTestId('app-row')).toHaveCount(3);
-    // The parts open and close in any order, and a closed one stays closed.
-    await page.getByTestId('projects-form-toggle').click();
-    await expect(page.getByTestId('projects-form-toggle')).toHaveAttribute('aria-expanded', 'false');
+    // A reload stays on this part; the other two are one step away.
     await page.reload();
-    await expect(page.getByTestId('projects-form-toggle')).toHaveAttribute('aria-expanded', 'false');
-    await expect(page.getByTestId('projects-use-toggle')).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByTestId('app-row')).toHaveCount(3);
+    await expect(page.getByTestId('projects-form')).toBeHidden();
     // The other files of the network sit with the applications.
     await expect(page.getByTestId('projects-gather').getByTestId('network-files')).toBeVisible();
     await expect(page.getByTestId('projects-zip')).toHaveAttribute('href', new RegExp(zipUrl));

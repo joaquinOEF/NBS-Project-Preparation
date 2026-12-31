@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openProjects } from './helpers/projectsPage';
 import { randomUUID } from 'node:crypto';
 import ExcelJS from 'exceljs';
 import { TestApi } from './helpers/testApi';
@@ -102,7 +103,7 @@ test.describe('the download', () => {
     await anon.close();
 
     await page.goto('/orchestrator');
-    await page.getByTestId('view-projects').click();
+    await openProjects(page, 'use');
     await expect(page.getByTestId('synergy-cross-xlsx')).toHaveAttribute('href', `/api/cohort/${cohort.id}/synergies/cross.xlsx`);
   });
 });

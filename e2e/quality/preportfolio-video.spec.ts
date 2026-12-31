@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openProjects } from '../helpers/projectsPage';
 import { TestApi } from '../helpers/testApi';
 
 // A filmed walk through the pre-portfolio board, with the REAL narrative and
@@ -58,7 +59,7 @@ test('the pre-portfolio board, live', async ({ page }) => {
   // Let the plan readings start in the background before the camera rolls.
   await request.get(`/api/cohort/${cohort.coordinatorSlug}/preportfolio`);
   await page.goto(`/orchestrator?cohort=${cohort.coordinatorSlug}`);
-  await page.getByTestId('view-projects').click();
+  await openProjects(page, 'form');
   const board = page.getByTestId('preportfolio-board');
   await expect(board).toBeVisible({ timeout: 30_000 });
   await pause(2500);

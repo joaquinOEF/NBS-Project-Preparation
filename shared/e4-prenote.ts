@@ -281,7 +281,10 @@ export function prenoteSolution(input: PrenoteInput): Prenote['solution'] {
       : { ...(own?.areaM2 || fallback.areaM2 ? { areaM2: own?.areaM2 || fallback.areaM2 } : {}) };
   };
   const e4 = parseE4Solution(input.type._e4_solution_json);
-  if (e4) return { id: e4.solutionId, label: label(getSolution(e4.solutionId), 'pt'), source: e4.source, ...sized(e4.solutionId, e4) };
+  // ⚠️ A confirmed size is written WITH the solution. Size answered and none
+  // written = "não sei ainda": the number tested in Encontro 3 must not come back.
+  const unknown = !!e4 && input.type._e4_size_ok === 'yes' && !e4.areaM2 && !e4.units;
+  if (e4) return { id: e4.solutionId, label: label(getSolution(e4.solutionId), 'pt'), source: e4.source, ...(unknown ? {} : sized(e4.solutionId, e4)) };
   const visit = parseVisit(input.type._visit_json);
   if (visit) return { id: visit.solutionId, label: label(getSolution(visit.solutionId), 'pt'), source: 'visita', ...sized(visit.solutionId, visit) };
   const liked = tests.find(t => t.reaction === 'faz-sentido');

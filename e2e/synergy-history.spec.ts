@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openProjects } from './helpers/projectsPage';
 import { randomUUID } from 'node:crypto';
 import { TestApi } from './helpers/testApi';
 
@@ -58,7 +59,7 @@ test.describe('earlier reports stay openable', () => {
     expect(earlier).toContain('Associação Aurora');
 
     await page.goto('/orchestrator');
-    await page.getByTestId('view-projects').click();
+    await openProjects(page, 'use');
     await page.getByTestId('synergy-history').locator('summary').click();
     await expect(page.getByTestId('synergy-history-item')).toHaveCount(1);
     await expect(page.getByTestId('synergy-history-item').locator('a')).toHaveAttribute('href', new RegExp(`id=${first}$`));

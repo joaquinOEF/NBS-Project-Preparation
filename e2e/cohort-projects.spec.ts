@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openProjects } from './helpers/projectsPage';
 import { randomUUID } from 'node:crypto';
 import { TestApi } from './helpers/testApi';
 
@@ -182,8 +183,8 @@ test.describe('projects — the board', () => {
     await expect(page.getByTestId('orchestrator-view-switch')).toBeVisible({ timeout: 30_000 });
     // The roster is the default; the projects view is one tap and says what a project is.
     await expect(page.getByTestId('view-orgs')).toHaveAttribute('aria-pressed', 'true');
-    await page.getByTestId('view-projects').click();
-    await expect(page).toHaveURL(/view=projects/);
+    await openProjects(page, 'form');
+    await expect(page).toHaveURL(/view=projects&part=form/);
     // It opens on creating the pre-portfolio; a project made by hand is still one tap away.
     await expect(page.getByTestId('preportfolio-create')).toBeVisible();
     await expect(page.getByTestId('projects-empty')).toHaveCount(0);
@@ -365,7 +366,7 @@ test.describe('projects — the dialog holds a long name', () => {
     for (const [orgName, neighborhood] of [['Cooperativa Habitacional do Trabalho 20 de Novembro', 'Floresta'], ['Ksa Rosa', 'Floresta'], ['Misturaí', 'Santana']]) {
       await api.inviteMember(cohort.id, { orgName, neighborhood, withSession: true });
     }
-    await page.goto(`/orchestrator?cohort=${cohort.coordinatorSlug}&view=projects`);
+    await page.goto(`/orchestrator?cohort=${cohort.coordinatorSlug}&view=projects&part=form`);
     await page.getByTestId('button-create-project').click({ timeout: 30_000 });
     const dialog = page.getByTestId('create-project-dialog');
     await expect(dialog).toBeVisible();

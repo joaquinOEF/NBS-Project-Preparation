@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openProjects } from './helpers/projectsPage';
 import { randomUUID } from 'node:crypto';
 import { TestApi } from './helpers/testApi';
 import { analyseSynergies, synergyFactsFrom, type SynergyMember } from '../shared/w3-synergies';
@@ -239,7 +240,7 @@ test.describe('keeping a test organisation out of the analysis', () => {
     await page.goto('/orchestrator');
     await expect(page.getByTestId(`card-orchestrator-project-${test_.id}`)).toBeVisible({ timeout: 30_000 });
     // The synergy reading lives with the projects.
-    await page.getByTestId('view-projects').click();
+    await openProjects(page, 'use');
     await expect(page.getByTestId('synergy-excluded')).toContainText('fora desta análise');
   });
 });
